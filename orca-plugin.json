@@ -9,6 +9,7 @@
     "url": "https://github.com/allgorithm"
   },
   "repository": "https://github.com/allgorithm/worktree-skills",
+  "license": "MIT",
   "cover": {
     "path": "images/cover.jpg",
     "alt": "Schalttafel Worktree-Skills mit Kennzahlen, aktivem Worktree und dem Schalter von SKILL.md zu SKILL.md.unloaded, verbunden mit Claude, Cursor, Gemini und Codex."
