@@ -1,3 +1,71 @@
+# =============================================================================
+# Worktree-Skills — Enterprise .gitignore
+# Projekt-Skills und lokale Agent-Konfiguration gehören nicht ins Remote.
+# Test-Fixtures unter fixtures/ bleiben versioniert (Pfade ohne Repo-Root).
+# =============================================================================
+
+# --- Dependencies ---
 node_modules/
+
+# --- Build & artifacts ---
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+
+# --- Secrets & environment ---
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.p12
+*.key
+credentials.json
+secrets.json
+**/secrets/
+
+# --- Logs & caches ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+.pnpm-store/
+.cache/
+.turbo/
+
+# --- OS metadata ---
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+
+# --- Editor / local IDE (user-specific) ---
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Orca plugin runtime (generated locally) ---
 .orca/
+
+# --- Distribution archives ---
 *.zip
+
+# --- Agent & IDE skills (checkout root only) ---
+# Entspricht den in src/skills.ts definierten Projekt-Pfaden.
+/.agents/skills/
+/.cursor/skills/
+/.claude/skills/
+/.codex/skills/
+/.gemini/
+/.gemini/skills/
+/.qwen/skills/
+/skills/
+
+# Entladene Skills (umbenannte Dateien am Checkout-Root)
+/**/SKILL.md.unloaded
