@@ -2,6 +2,10 @@
 
 Seitenleiste für die Skills eines Worktrees. Sie zeigt, was geladen ist, wie viel Platz jede Quelle braucht und welche Agenten gerade laufen.
 
+![Schalttafel Worktree-Skills mit Kennzahlen, aktivem Worktree und dem Schalter von SKILL.md zu SKILL.md.unloaded.](images/cover.jpg)
+
+![Links verstreute Skill-Ordner mit Warnungen, rechts eine Übersicht mit Anteilen und dem Schalter, der nichts löscht.](images/vorher-nachher.jpg)
+
 Projekt-Skills stehen unter dem Checkout (`.agents/skills`, `.cursor/skills`, `.claude/skills`, `.codex/skills`, `.gemini/skills`, `.qwen/skills` und `skills`). Skills aus dem Benutzerordner, auch `~/.qwen/skills`, stehen unter „In jedem Worktree“, weil sie in jedem Checkout zusätzlich gelten.
 
 ## Entladen
