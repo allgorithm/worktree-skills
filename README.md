@@ -1,40 +1,40 @@
-# Worktree-Skills
+# Worktree Skills
 
-Seitenleiste für die Skills eines Worktrees. Sie zeigt, was geladen ist, wie viel Platz jede Quelle braucht und welche Agenten gerade laufen.
+Sidebar panel for skills in a worktree. It shows what is loaded, how much disk space each source uses, and which agents are running.
 
-![Schalttafel Worktree-Skills mit Kennzahlen, aktivem Worktree und dem Schalter von SKILL.md zu SKILL.md.unloaded.](images/cover.jpg)
+![Worktree Skills dashboard with metrics, the active worktree, and the SKILL.md to SKILL.md.unloaded toggle.](images/cover.jpg)
 
-![Links verstreute Skill-Ordner mit Warnungen, rechts eine Übersicht mit Anteilen und dem Schalter, der nichts löscht.](images/vorher-nachher.jpg)
+![Scattered skill folders with warnings on the left; an overview with share bars and a non-destructive toggle on the right.](images/vorher-nachher.jpg)
 
-Projekt-Skills stehen unter dem Checkout (`.agents/skills`, `.cursor/skills`, `.claude/skills`, `.codex/skills`, `.gemini/skills`, `.qwen/skills` und `skills`). Skills aus dem Benutzerordner, auch `~/.qwen/skills`, stehen unter „In jedem Worktree“, weil sie in jedem Checkout zusätzlich gelten.
+Project skills live under the checkout (`.agents/skills`, `.cursor/skills`, `.claude/skills`, `.codex/skills`, `.gemini/skills`, `.qwen/skills`, and `skills`). Skills from your home directory, including `~/.qwen/skills`, appear under **In every worktree** because they apply in every checkout.
 
-## Entladen
+## Unload
 
-Der Schalter benennt `SKILL.md` in `SKILL.md.unloaded` um. Es wird nichts gelöscht. **Laden** stellt den Namen wieder her. Ein neu gestarteter Agent sieht den Skill erst wieder, wenn die Datei `SKILL.md` heißt.
+The toggle renames `SKILL.md` to `SKILL.md.unloaded`. Nothing is deleted. **Load** restores the name. A newly started agent only sees the skill again when the file is named `SKILL.md`.
 
-## Zugriff
+## Capabilities
 
-- `workspace:read` liest die Worktrees.
-- `agent:read` liest den Status der Agenten.
-- `workspace:write` öffnet die Skill-Datei in Orca und benennt sie um.
+- `workspace:read` lists worktrees.
+- `agent:read` reads agent status.
+- `workspace:write` opens the skill file in Orca and renames it.
 
-Orca ab 1.4.248.
+Requires Orca 1.4.248 or newer.
 
-## Anderer Rechner
+## Another machine
 
-Orca ab 1.4.248 muss dort laufen und Plugins müssen an sein. Das Archiv `worktree-skills-0.1.0.zip` entpacken, dann im entpackten Ordner:
+Orca 1.4.248 or newer must be installed there and plugins must be enabled. Unpack the `worktree-skills-0.1.0.zip` archive, then in the unpacked folder:
 
 ```sh
 orca plugin install . --json
 ```
 
-Der erste Lauf nennt den Zugriff und einen Fingerabdruck. Denselben Befehl mit `--approve` und diesem Fingerabdruck wiederholen. Danach die Seitenleiste öffnen:
+The first run prints the required capabilities and a fingerprint. Repeat the same command with `--approve` and that fingerprint. Then open the sidebar:
 
 ```sh
 orca plugin open local.worktree-skills --panel worktree-skills
 ```
 
-## Entwicklung
+## Development
 
 ```sh
 orca plugin validate .

@@ -1,9 +1,9 @@
 ---
 name: beispiel
 description: >-
-  Zeigt, wie ein Skill im Worktree erkannt wird.
+  Shows how a skill is detected in a worktree.
 ---
 
-# Beispiel
+# Example
 
-Dieser Text steht nur im Fixture für die Plugin-Prüfung.
+This text is only in the fixture for plugin tests.

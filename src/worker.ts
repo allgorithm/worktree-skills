@@ -41,7 +41,7 @@ async function publish(orca: OrcaWorkerApi, mode: 'full' | 'focus'): Promise<Ski
 export default function activate(orca: OrcaWorkerApi): void {
   const refresh = (mode: 'full' | 'focus') => {
     void enqueue(() => publish(orca, mode)).catch((error: unknown) => {
-      orca.log(error instanceof Error ? error.message : 'Skills konnten nicht gelesen werden.')
+      orca.log(error instanceof Error ? error.message : 'Could not read skills.')
     })
   }
 
@@ -57,7 +57,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     enqueue(async () => {
       const listed = await orca.host.call('workspace.list')
       const target = skillOpenTarget({ workspaces: listed.workspaces, homeDir: homedir(), change })
-      if (!target) throw new Error('Die Skill-Datei wurde nicht gefunden. Nichts wurde geändert.')
+      if (!target) throw new Error('The skill file was not found. Nothing was changed.')
       if ('editor' in target) {
         await orca.host.call('editor.open', target.editor)
         return { opened: true as const }
@@ -75,7 +75,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       orca.panels.post('skills.updated', current)
       return current
     }).catch((error: unknown) => {
-      orca.log(error instanceof Error ? error.message : 'Agenten konnten nicht gelesen werden.')
+      orca.log(error instanceof Error ? error.message : 'Could not read agents.')
     })
   })
 }
@@ -86,7 +86,7 @@ async function loadAgents(orca: OrcaWorkerApi): Promise<AgentRecord[]> {
     const memory = await memoryByAgent(listed.agents.map((agent) => agent.agent ?? '')).catch(() => new Map<string, number | null>())
     return describeAgents(listed.agents, memory)
   } catch (error) {
-    orca.log(error instanceof Error ? error.message : 'Agenten konnten nicht gelesen werden.')
+    orca.log(error instanceof Error ? error.message : 'Could not read agents.')
     return []
   }
 }

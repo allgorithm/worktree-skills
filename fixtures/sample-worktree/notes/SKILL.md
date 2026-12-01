@@ -1,4 +1,6 @@
 ---
-name: nicht-geladen
-description: Liegt absichtlich außerhalb der Skill-Ordner.
+name: ignored
+description: Intentionally outside skill folders.
 ---
+
+# Ignored

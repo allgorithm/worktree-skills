@@ -9,10 +9,10 @@ export interface ListedAgent {
   stateStartedAt: number
 }
 
-/** Ordnet die Agenten aus `agents.list` zu und hängt den gemessenen Arbeitsspeicher an. */
+/** Maps agents from `agents.list` and attaches measured resident memory. */
 export function describeAgents(listed: readonly ListedAgent[], memory: ReadonlyMap<string, number | null>): AgentRecord[] {
   return listed.map((agent) => {
-    const name = agent.agent?.trim() || 'unbekannt'
+    const name = agent.agent?.trim() || 'unknown'
     return {
       terminalId: agent.terminalId,
       title: agent.title?.trim() || name,
@@ -24,7 +24,7 @@ export function describeAgents(listed: readonly ListedAgent[], memory: ReadonlyM
   })
 }
 
-/** Summe des residenten Speichers je Agentenname. `null`, wenn `ps` nichts zuordnen kann. */
+/** Sum of resident memory per agent name. `null` when `ps` cannot attribute usage. */
 export async function memoryByAgent(names: readonly string[]): Promise<Map<string, number | null>> {
   const wanted = [...new Set(names.map((name) => name.trim()).filter((name) => name.length > 0))]
   const result = new Map<string, number | null>(wanted.map((name) => [name, null]))

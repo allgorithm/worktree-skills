@@ -10,7 +10,7 @@ test('returns the skill loaded from a worktree', async () => {
   try {
     const skillDir = path.join(root, '.agents', 'skills', 'demo')
     await mkdir(skillDir, { recursive: true })
-    await writeFile(path.join(skillDir, 'SKILL.md'), '---\nname: demo\ndescription: Für diesen Checkout.\n---\n')
+    await writeFile(path.join(skillDir, 'SKILL.md'), '---\nname: demo\ndescription: For this checkout.\n---\n')
     const host = mockHost({
       capabilities: ['workspace:read', 'agent:read'],
       results: {

@@ -4,11 +4,11 @@ export interface SkillRecord {
   scope: 'worktree' | 'home'
   source: string
   location: string
-  /** False, wenn die Datei `SKILL.md.unloaded` heißt. Der Inhalt bleibt im Ordner. */
+  /** False when the file is named `SKILL.md.unloaded`. Content stays in the folder. */
   loaded: boolean
-  /** Größe der Skill-Dateien im Ordner, ohne Ziele von Verknüpfungen. */
+  /** Size of skill files in the folder, excluding symlink targets. */
   bytes: number
-  /** Echter Ordnerpfad. Dieselbe Datei in mehreren Checkouts teilt sich diesen Wert. */
+  /** Canonical folder path. The same file in multiple checkouts shares this value. */
   identity: string
 }
 
@@ -18,7 +18,7 @@ export interface AgentRecord {
   agent: string
   state: 'working' | 'blocked' | 'waiting' | 'done'
   stateStartedAt: number
-  /** Arbeitsspeicher aller Prozesse dieses Agenten, sonst null. */
+  /** Resident memory for all processes of this agent, or null. */
   memoryBytes: number | null
 }
 
@@ -30,7 +30,7 @@ export interface SkillLoadChange {
 }
 
 export interface SkillOpenRequest extends SkillLoadChange {
-  /** Echter Ordnerpfad, falls `location` nicht im Checkout liegt. */
+  /** Canonical folder path when `location` is not inside the checkout. */
   identity: string
 }
 
@@ -40,7 +40,7 @@ export interface WorktreeSkills {
   kind: 'worktree' | 'folder'
   branch: string | null
   path: string
-  /** Orca-Projektname, damit der Filter „Projekt“ Geschwister-Worktrees findet. */
+  /** Orca project name so the Project filter can find sibling worktrees. */
   project: string | null
   focused: boolean
   skills: SkillRecord[]
@@ -68,9 +68,9 @@ export interface WorkspaceRef {
 declare module 'orca' {
   interface PluginRequests {
     'skills.snapshot': { output: SkillsSnapshot }
-    /** Benennt `SKILL.md` um. Löscht keine Datei. */
+    /** Renames `SKILL.md`. Does not delete any file. */
     'skills.setLoaded': { input: SkillLoadChange; output: SkillsSnapshot }
-    /** Öffnet `SKILL.md` im Editor oder, außerhalb eines Checkouts, im System. */
+    /** Opens `SKILL.md` in the editor or, outside a checkout, in the system. */
     'skills.open': { input: SkillOpenRequest; output: { opened: true; external?: string } }
   }
   interface PluginPanelEvents {

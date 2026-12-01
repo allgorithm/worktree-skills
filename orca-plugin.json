@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
   "id": "worktree-skills",
-  "name": "Worktree-Skills",
+  "name": "Worktree Skills",
   "version": "0.1.0",
-  "description": "Zeigt die Skills jedes Worktrees, ihren Platz auf der Platte und die laufenden Agenten. Entladen benennt SKILL.md in SKILL.md.unloaded um und löscht nichts.",
+  "description": "Shows each worktree's skills, disk usage, and running agents. Unload renames SKILL.md to SKILL.md.unloaded and deletes nothing.",
   "author": {
     "name": "Aleksey Krivonos",
     "url": "https://github.com/allgorithm"
@@ -12,13 +12,13 @@
   "license": "MIT",
   "cover": {
     "path": "images/cover.jpg",
-    "alt": "Schalttafel Worktree-Skills mit Kennzahlen, aktivem Worktree und dem Schalter von SKILL.md zu SKILL.md.unloaded, verbunden mit Claude, Cursor, Gemini und Codex."
+    "alt": "Worktree Skills dashboard with metrics, the active worktree, and the SKILL.md to SKILL.md.unloaded toggle, connected to Claude, Cursor, Gemini, and Codex."
   },
   "screenshots": [
     {
       "path": "images/vorher-nachher.jpg",
-      "alt": "Links verstreute Skill-Ordner mit Warnungen, rechts eine Übersicht mit Anteilen, dem aktiven Skill und dem Schalter ohne Löschen.",
-      "caption": "Entladen benennt SKILL.md um. Es wird nichts gelöscht."
+      "alt": "Scattered skill folders with warnings on the left; an overview with share bars, the active skill, and a toggle that deletes nothing on the right.",
+      "caption": "Unload only renames SKILL.md. Nothing is deleted."
     }
   ],
   "engines": {

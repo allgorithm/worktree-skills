@@ -35,22 +35,22 @@ test('opens a checkout skill in the editor and a home skill as a file', () => {
 
 test('reads a folded skill description', () => {
   const parsed = parseSkillMarkdown(
-    ['---', 'name: "demo"', 'description: >-', '  Erste Zeile', '  zweite Zeile', '---', '# Demo'].join('\n'),
+    ['---', 'name: "demo"', 'description: >-', '  First line', '  second line', '---', '# Demo'].join('\n'),
     'fallback'
   )
   assert.equal(parsed.name, 'demo')
-  assert.equal(parsed.description, 'Erste Zeile zweite Zeile')
+  assert.equal(parsed.description, 'First line second line')
 })
 
 test('uses the directory name when frontmatter is missing', () => {
-  assert.deepEqual(parseSkillMarkdown('# Nur Text\n', 'ordner'), { name: 'ordner', description: '' })
+  assert.deepEqual(parseSkillMarkdown('# Text only\n', 'folder'), { name: 'folder', description: '' })
 })
 
 test('lists a worktree skill and ignores SKILL.md outside skill folders', async () => {
   const snapshot = await collectSkills({
-    workspaces: [workspace('sample', 'Beispiel', fixture, 'main')],
+    workspaces: [workspace('sample', 'Sample', fixture, 'main')],
     truncated: false,
-    context: { branch: 'refs/heads/main', displayName: 'Beispiel' },
+    context: { branch: 'refs/heads/main', displayName: 'Sample' },
     homeDir: null,
     now: 10
   })
@@ -64,7 +64,7 @@ test('lists a worktree skill and ignores SKILL.md outside skill folders', async 
   )
   assert.equal(snapshot.worktrees[0]?.skills[0]?.location, '.agents/skills/beispiel')
   assert.equal((snapshot.worktrees[0]?.skills[0]?.bytes ?? 0) > 0, true)
-  assert.equal(snapshot.worktrees[0]?.skills[0]?.description, 'Zeigt, wie ein Skill im Worktree erkannt wird.')
+  assert.equal(snapshot.worktrees[0]?.skills[0]?.description, 'Shows how a skill is detected in a worktree.')
   assert.deepEqual(snapshot.home, [])
 })
 
@@ -73,9 +73,9 @@ test('lists a qwen skill in the checkout and in the home directory', async () =>
   const home = await mkdtemp(path.join(tmpdir(), 'worktree-skills-qwen-home-'))
   try {
     await mkdir(path.join(root, '.qwen', 'skills', 'qwen-projekt'), { recursive: true })
-    await writeFile(path.join(root, '.qwen', 'skills', 'qwen-projekt', 'SKILL.md'), '---\nname: qwen-projekt\ndescription: Im Checkout.\n---\n')
+    await writeFile(path.join(root, '.qwen', 'skills', 'qwen-projekt', 'SKILL.md'), '---\nname: qwen-projekt\ndescription: In checkout.\n---\n')
     await mkdir(path.join(home, '.qwen', 'skills', 'qwen-home'), { recursive: true })
-    await writeFile(path.join(home, '.qwen', 'skills', 'qwen-home', 'SKILL.md'), '---\nname: qwen-home\ndescription: Im Benutzerordner.\n---\n')
+    await writeFile(path.join(home, '.qwen', 'skills', 'qwen-home', 'SKILL.md'), '---\nname: qwen-home\ndescription: In home directory.\n---\n')
     const snapshot = await collectSkills({
       workspaces: [workspace('qwen', 'Qwen', root, 'main')],
       truncated: false,
@@ -99,11 +99,11 @@ test('lists a qwen skill in the checkout and in the home directory', async () =>
 test('finds a nested skill once when another root links to it', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'worktree-skills-'))
   try {
-    const skillDir = path.join(root, '.claude', 'skills', 'synced', 'abc', 'verschachtelt')
+    const skillDir = path.join(root, '.claude', 'skills', 'synced', 'abc', 'nested-deep')
     await mkdir(skillDir, { recursive: true })
-    await writeFile(path.join(skillDir, 'SKILL.md'), '---\nname: verschachtelt\ndescription: Tief.\n---\n')
+    await writeFile(path.join(skillDir, 'SKILL.md'), '---\nname: nested-deep\ndescription: Deep.\n---\n')
     await mkdir(path.join(root, '.cursor', 'skills'), { recursive: true })
-    await symlink(skillDir, path.join(root, '.cursor', 'skills', 'verschachtelt'))
+    await symlink(skillDir, path.join(root, '.cursor', 'skills', 'nested-deep'))
     await mkdir(path.join(root, 'docs'), { recursive: true })
     await writeFile(path.join(root, 'docs', 'SKILL.md'), '---\nname: nein\n---\n')
 
@@ -115,7 +115,7 @@ test('finds a nested skill once when another root links to it', async () => {
     })
     assert.equal(snapshot.truncated, true)
     const names = snapshot.worktrees[0]?.skills.map((skill) => skill.name)
-    assert.deepEqual(names, ['verschachtelt'])
+    assert.deepEqual(names, ['nested-deep'])
     assert.equal(names?.includes('nein'), false)
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -130,7 +130,7 @@ test('marks only a unique focused worktree and reports an unreadable path', asyn
       workspaces: [
         workspace('a', 'main', first, 'main'),
         workspace('b', 'main', second, 'refs/heads/main'),
-        workspace('missing', 'weg', path.join(first, 'fehlt'), null)
+        workspace('missing', 'gone', path.join(first, 'missing'), null)
       ],
       truncated: false,
       context: { branch: 'main', displayName: 'main' },
@@ -140,7 +140,7 @@ test('marks only a unique focused worktree and reports an unreadable path', asyn
     assert.equal(focused.length, 1)
     assert.equal(focused[0]?.name, 'main')
     assert.equal(snapshot.worktrees.some((worktree) => worktree.id === 'missing' && worktree.focused), false)
-    assert.equal(snapshot.worktrees.find((worktree) => worktree.id === 'missing')?.error, 'Dieser Pfad ist von hier nicht lesbar.')
+    assert.equal(snapshot.worktrees.find((worktree) => worktree.id === 'missing')?.error, 'This path is not readable from here.')
   } finally {
     await rm(first, { recursive: true, force: true })
     await rm(second, { recursive: true, force: true })
@@ -151,7 +151,7 @@ test('focuses the only worktree with the current name when the branch differs', 
   const root = await mkdtemp(path.join(tmpdir(), 'worktree-skills-focus-'))
   try {
     const snapshot = await collectSkills({
-      workspaces: [workspace('one', 'Demo', root, 'feature'), workspace('two', 'Andere', root, 'main')],
+      workspaces: [workspace('one', 'Demo', root, 'feature'), workspace('two', 'Other', root, 'main')],
       truncated: false,
       context: { branch: 'main', displayName: 'Demo' },
       homeDir: null
@@ -173,14 +173,14 @@ test('unload renames SKILL.md and keeps the bytes', async () => {
   try {
     const dir = path.join(root, '.agents', 'skills', 'demo')
     await mkdir(path.join(dir, 'references'), { recursive: true })
-    const body = '---\nname: demo\ndescription: Bleibt.\n---\n# Inhalt bleibt\n'
+    const body = '---\nname: demo\ndescription: Stays.\n---\n# Content stays\n'
     await writeFile(path.join(dir, 'SKILL.md'), body)
-    await writeFile(path.join(dir, 'references', 'note.md'), 'nicht anfassen')
+    await writeFile(path.join(dir, 'references', 'note.md'), 'do not touch')
     const change = { scope: 'worktree' as const, scopeId: 'wt', location: '.agents/skills/demo', loaded: false }
     await setSkillLoaded({ workspaces: [workspace('wt', 'Demo', root, 'main')], homeDir: root, change })
     assert.equal(await readFile(path.join(dir, 'SKILL.md.unloaded'), 'utf8'), body)
     await assert.rejects(readFile(path.join(dir, 'SKILL.md'), 'utf8'))
-    assert.equal(await readFile(path.join(dir, 'references', 'note.md'), 'utf8'), 'nicht anfassen')
+    assert.equal(await readFile(path.join(dir, 'references', 'note.md'), 'utf8'), 'do not touch')
     const snapshot = await collectSkills({
       workspaces: [workspace('wt', 'Demo', root, 'main')],
       truncated: false,
@@ -198,7 +198,7 @@ test('unload renames SKILL.md and keeps the bytes', async () => {
       setSkillLoaded({
         workspaces: [workspace('wt', 'Demo', root, 'main')],
         homeDir: root,
-        change: { ...change, location: '../fremd' }
+        change: { ...change, location: '../outside' }
       })
     )
   } finally {

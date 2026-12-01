@@ -1,7 +1,7 @@
 # =============================================================================
-# Worktree-Skills — Enterprise .gitignore
-# Projekt-Skills und lokale Agent-Konfiguration gehören nicht ins Remote.
-# Test-Fixtures unter fixtures/ bleiben versioniert (Pfade ohne Repo-Root).
+# Worktree Skills — enterprise .gitignore
+# Project skills and local agent config must not be pushed to the remote.
+# Test fixtures under fixtures/ stay versioned (paths without repo-root prefix).
 # =============================================================================
 
 # --- Dependencies ---
@@ -57,7 +57,7 @@ Desktop.ini
 *.zip
 
 # --- Agent & IDE skills (checkout root only) ---
-# Entspricht den in src/skills.ts definierten Projekt-Pfaden.
+# Matches the project paths defined in src/skills.ts.
 /.agents/skills/
 /.cursor/skills/
 /.claude/skills/
@@ -67,5 +67,5 @@ Desktop.ini
 /.qwen/skills/
 /skills/
 
-# Entladene Skills (umbenannte Dateien am Checkout-Root)
+# Unloaded skills (renamed files anywhere in the tree)
 /**/SKILL.md.unloaded

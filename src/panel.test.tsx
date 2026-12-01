@@ -18,7 +18,7 @@ const loaded: SkillsSnapshot = {
       skills: [
         {
           name: 'demo',
-          description: 'Liest den Workspace.',
+          description: 'Reads the workspace.',
           scope: 'worktree',
           source: 'Agent Skills',
           location: '.agents/skills/demo',
@@ -31,11 +31,11 @@ const loaded: SkillsSnapshot = {
   ],
   home: [
     {
-      name: 'überall-skill',
-      description: 'Gilt in jedem Worktree.',
+      name: 'everywhere-skill',
+      description: 'Applies in every worktree.',
       scope: 'home',
       source: 'Cursor',
-      location: '~/.cursor/skills/ueberall-skill',
+      location: '~/.cursor/skills/everywhere-skill',
       loaded: true,
       bytes: 1024,
       identity: 'home-id'
@@ -57,31 +57,31 @@ test('shows the worktree skill and filters the list', async () => {
   const host = mockHost({ requests: { 'skills.snapshot': () => loaded } })
   const view = await mount(panel, { host })
   const before = drawn(view)
-  assert.match(before, /Im Checkout/)
-  assert.match(before, /Überall/)
-  assert.match(before, /Quellen/)
+  assert.match(before, /In checkout/)
+  assert.match(before, /Everywhere/)
+  assert.match(before, /Sources/)
   assert.match(before, /100%/)
   assert.match(before, /75%/)
   assert.match(before, /3 KB/)
-  assert.match(before, /Geladene Agenten/)
+  assert.match(before, /Loaded agents/)
   assert.match(before, /50 MB/)
-  assert.match(before, /Arbeitsbereich/)
-  assert.match(before, /Nur entladen/)
-  assert.match(before, /Nach Größe/)
-  assert.match(before, /In jedem Worktree/)
+  assert.match(before, /Workspace/)
+  assert.match(before, /Unloaded only/)
+  assert.match(before, /By size/)
+  assert.match(before, /In every worktree/)
   assert.match(before, /"open":false/)
-  assert.equal(before.includes('Entladen'), false)
+  assert.equal(/"text":"Unload"(?!ed)/.test(before), false)
   assert.deepEqual(view.warnings, [])
 
   await view.toggle({ type: 'Collapsible', text: /^Demo/ })
-  assert.match(drawn(view), /Entladen/)
-  assert.equal(drawn(view).includes('Liest den Workspace'), false)
+  assert.match(drawn(view), /Unload/)
+  assert.equal(drawn(view).includes('Reads the workspace'), false)
   await view.toggle({ type: 'Collapsible', label: 'demo' })
-  assert.match(drawn(view), /Liest den Workspace/)
+  assert.match(drawn(view), /Reads the workspace/)
 
-  await view.type({ label: 'Suchen' }, 'nichts', { replace: true })
+  await view.type({ label: 'Search' }, 'nothing', { replace: true })
   const filtered = drawn(view)
-  assert.match(filtered, /Keine Treffer/)
+  assert.match(filtered, /No matches/)
   assert.equal(filtered.includes('demo'), false)
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
@@ -94,15 +94,15 @@ test('keeps the last list when a refresh fails', async () => {
     requests: {
       'skills.snapshot': () => {
         calls += 1
-        if (calls > 1) throw new Error('kaputt')
+        if (calls > 1) throw new Error('broken')
         return loaded
       }
     }
   })
   const view = await mount(panel, { host })
-  await view.press({ text: 'Aktualisieren' })
+  await view.press({ text: 'Refresh' })
   const after = drawn(view)
-  assert.match(after, /kaputt/)
+  assert.match(after, /broken/)
   assert.match(after, /Demo/)
   await view.unmount()
 })
@@ -121,12 +121,12 @@ test('unload asks to rename the skill file and keeps the row', async () => {
   })
   const view = await mount(panel, { host })
   await view.toggle({ type: 'Collapsible', text: /^Demo/ })
-  await view.press({ text: 'Entladen' })
+  await view.press({ text: 'Unload' })
   assert.deepEqual(change, { scope: 'worktree', scopeId: 'wt-demo', location: '.agents/skills/demo', loaded: false })
   const after = drawn(view)
-  assert.match(after, /Laden/)
-  assert.match(after, /entladen/)
-  assert.equal(after.includes('Entladen'), false)
+  assert.match(after, /Load/)
+  assert.match(after, /unloaded/)
+  assert.equal(/"text":"Unload"(?!ed)/.test(after), false)
   await view.unmount()
 })
 
@@ -136,23 +136,23 @@ test('limits the list to the workspace, the project or everything', async () => 
     ...loaded,
     worktrees: [
       loaded.worktrees[0]!,
-      { ...loaded.worktrees[0]!, id: 'wt-branch', name: 'Zweig', path: '/tmp/zweig', focused: false, skills: [{ ...skill, name: 'zweig-skill' }] },
-      { ...loaded.worktrees[0]!, id: 'wt-other', name: 'Fremd', path: '/tmp/fremd', project: 'beta', focused: false, skills: [{ ...skill, name: 'fremd-skill' }] }
+      { ...loaded.worktrees[0]!, id: 'wt-branch', name: 'Branch', path: '/tmp/branch', focused: false, skills: [{ ...skill, name: 'branch-skill' }] },
+      { ...loaded.worktrees[0]!, id: 'wt-other', name: 'Other', path: '/tmp/other', project: 'beta', focused: false, skills: [{ ...skill, name: 'other-skill' }] }
     ]
   }
   const view = await mount(panel, { host: mockHost({ requests: { 'skills.snapshot': () => data } }) })
   const workspace = drawn(view)
   assert.match(workspace, /Demo/)
-  assert.equal(workspace.includes('Zweig'), false)
-  assert.equal(workspace.includes('Fremd'), false)
+  assert.equal(workspace.includes('Branch'), false)
+  assert.equal(workspace.includes('Other'), false)
 
-  await view.select({ label: 'Bereich' }, 'project')
+  await view.select({ label: 'Scope' }, 'project')
   const project = drawn(view)
-  assert.match(project, /Zweig/)
-  assert.equal(project.includes('Fremd'), false)
+  assert.match(project, /Branch/)
+  assert.equal(project.includes('Other'), false)
 
-  await view.select({ label: 'Bereich' }, 'all')
-  assert.match(drawn(view), /Fremd/)
+  await view.select({ label: 'Scope' }, 'all')
+  assert.match(drawn(view), /Other/)
   await view.unmount()
 })
 
@@ -178,12 +178,12 @@ test('shows only unloaded skills and opens the skill file', async () => {
       }
     })
   })
-  await view.toggle({ label: 'Nur entladen' })
+  await view.toggle({ label: 'Unloaded only' })
   const shown = drawn(view)
-  assert.match(shown, /Laden/)
+  assert.match(shown, /Load/)
   assert.match(shown, /demo/)
-  await view.toggle({ type: 'Collapsible', label: 'demo · entladen' })
-  await view.press({ text: 'Öffnen' })
+  await view.toggle({ type: 'Collapsible', label: 'demo · unloaded' })
+  await view.press({ text: 'Open' })
   assert.deepEqual(opened, {
     scope: 'worktree',
     scopeId: 'wt-demo',
@@ -200,13 +200,13 @@ test('counts one shared skill across checkouts', async () => {
     ...loaded,
     worktrees: [
       loaded.worktrees[0]!,
-      { ...loaded.worktrees[0]!, id: 'wt-copy', name: 'Kopie', path: '/tmp/kopie', focused: false, skills: [{ ...skill }] }
+      { ...loaded.worktrees[0]!, id: 'wt-copy', name: 'Copy', path: '/tmp/copy', focused: false, skills: [{ ...skill }] }
     ]
   }
   const view = await mount(panel, { host: mockHost({ requests: { 'skills.snapshot': () => data } }) })
-  await view.select({ label: 'Bereich' }, 'all')
+  await view.select({ label: 'Scope' }, 'all')
   await view.toggle({ type: 'Collapsible', text: /^Demo/ })
-  assert.match(drawn(view), /liegt in 2 Checkouts/)
+  assert.match(drawn(view), /in 2 checkouts/)
   await view.unmount()
 })
 
@@ -215,14 +215,14 @@ test('opens a home skill with the system when it is outside a checkout', async (
     host: mockHost({
       requests: {
         'skills.snapshot': () => loaded,
-        'skills.open': () => ({ opened: true, external: 'file:///Users/me/.cursor/skills/ueberall-skill/SKILL.md' })
+        'skills.open': () => ({ opened: true, external: 'file:///Users/me/.cursor/skills/everywhere-skill/SKILL.md' })
       }
     })
   })
-  await view.toggle({ type: 'Collapsible', text: /^In jedem Worktree/ })
-  await view.toggle({ type: 'Collapsible', label: 'überall-skill' })
-  await view.press({ text: 'Öffnen' })
-  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'file:///Users/me/.cursor/skills/ueberall-skill/SKILL.md' }])
+  await view.toggle({ type: 'Collapsible', text: /^In every worktree/ })
+  await view.toggle({ type: 'Collapsible', label: 'everywhere-skill' })
+  await view.press({ text: 'Open' })
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'file:///Users/me/.cursor/skills/everywhere-skill/SKILL.md' }])
   await view.unmount()
 })
 

@@ -19,7 +19,7 @@ const PROJECT_ROOTS = [
   { dir: '.codex/skills', source: 'Codex' },
   { dir: '.gemini/skills', source: 'Gemini' },
   { dir: '.qwen/skills', source: 'Qwen' },
-  { dir: 'skills', source: 'Projekt' }
+  { dir: 'skills', source: 'Project' }
 ] as const
 
 const SKIP = new Set(['node_modules', '.git', 'dist', 'out', 'coverage', 'vendor'])
@@ -81,7 +81,7 @@ async function scanWorkspace(workspace: WorkspaceRef): Promise<{ worktree: Workt
   if ((await pathKind(workspace.path)) !== 'dir') {
     return {
       capped: false,
-      worktree: { ...base, error: 'Dieser Pfad ist von hier nicht lesbar.' }
+      worktree: { ...base, error: 'This path is not readable from here.' }
     }
   }
   const seen = new Set<string>()
@@ -119,7 +119,7 @@ function homeSkillRoots(homeDir: string): { path: string; source: string }[] {
   return [
     { path: path.join(homeDir, '.agents', 'skills'), source: 'Agent Skills' },
     { path: path.join(homeDir, '.cursor', 'skills'), source: 'Cursor' },
-    { path: path.join(homeDir, '.cursor', 'skills-cursor'), source: 'Cursor mitgeliefert' },
+    { path: path.join(homeDir, '.cursor', 'skills-cursor'), source: 'Cursor bundled' },
     { path: path.join(homeDir, '.claude', 'skills'), source: 'Claude' },
     { path: path.join(homeDir, '.codex', 'skills'), source: 'Codex' },
     { path: path.join(homeDir, '.gemini', 'skills'), source: 'Gemini' },
@@ -262,7 +262,7 @@ function fileUrl(file: string): string {
   return `file://${resolved.split(path.sep).map((part) => encodeURIComponent(part)).join('/')}`
 }
 
-/** Benennt nur `SKILL.md` ↔ `SKILL.md.unloaded` um. Es wird nichts gelöscht. */
+/** Renames only `SKILL.md` ↔ `SKILL.md.unloaded`. Nothing is deleted. */
 export async function setSkillLoaded(input: {
   workspaces: readonly WorkspaceRef[]
   homeDir: string
@@ -270,16 +270,16 @@ export async function setSkillLoaded(input: {
 }): Promise<void> {
   const root = skillRoot(input)
   const dir = skillDirectory(root, input.change.location)
-  if (!dir) throw new Error('Dieser Pfad liegt außerhalb des Skills-Ordners. Nichts wurde gelöscht.')
+  if (!dir) throw new Error('This path is outside the skills folder. Nothing was deleted.')
   const fromName = input.change.loaded ? UNLOADED_FILE : LOADED_FILE
   const toName = input.change.loaded ? LOADED_FILE : UNLOADED_FILE
   const from = path.join(dir, fromName)
   const to = path.join(dir, toName)
   if ((await pathKind(to)) !== 'missing') {
-    throw new Error('Die Zieldatei gibt es schon. Nichts wurde gelöscht.')
+    throw new Error('The destination file already exists. Nothing was deleted.')
   }
   if ((await pathKind(from)) === 'missing') {
-    throw new Error('Die Skill-Datei wurde nicht gefunden. Nichts wurde gelöscht.')
+    throw new Error('The skill file was not found. Nothing was deleted.')
   }
   await rename(from, to)
 }
@@ -287,7 +287,7 @@ export async function setSkillLoaded(input: {
 function skillRoot(input: { workspaces: readonly WorkspaceRef[]; homeDir: string; change: SkillLoadChange }): string {
   if (input.change.scope === 'home') return input.homeDir
   const workspace = input.workspaces.find((entry) => entry.id === input.change.scopeId)
-  if (!workspace) throw new Error('Der Worktree ist nicht bekannt. Nichts wurde gelöscht.')
+  if (!workspace) throw new Error('The worktree is unknown. Nothing was deleted.')
   return workspace.path
 }
 
@@ -324,7 +324,7 @@ async function directoryBytes(dir: string): Promise<number> {
       try {
         total += (await stat(child)).size
       } catch {
-        // Eine unlesbare Datei zählt nicht mit.
+        // Skip unreadable files.
       }
     }
   }
@@ -394,7 +394,7 @@ function sameBranch(stored: string | null, incoming: string): boolean {
   return shortBranch(stored) === shortBranch(incoming)
 }
 
-/** Ein Treffer reicht. Bei gleichem Namen gewinnt der passende Branch, dann der kürzere Pfad. */
+/** One match is enough. With the same name, matching branch wins, then the shorter path. */
 function pickFocused(worktrees: readonly WorktreeSkills[], context: { branch: string; displayName: string } | null): string | null {
   if (!context) return null
   const ranked = worktrees
@@ -438,5 +438,5 @@ function compareSkills(a: SkillRecord, b: SkillRecord): number {
 }
 
 function compareText(a: string, b: string): number {
-  return a.localeCompare(b, 'de', { sensitivity: 'base' })
+  return a.localeCompare(b, 'en', { sensitivity: 'base' })
 }
