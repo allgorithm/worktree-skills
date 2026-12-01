@@ -1,0 +1,57 @@
+{
+  "manifestVersion": 2,
+  "id": "worktree-skills",
+  "name": "Worktree-Skills",
+  "version": "0.1.0",
+  "description": "Zeigt die Skills jedes Worktrees, ihren Platz auf der Platte und die laufenden Agenten. Entladen benennt SKILL.md in SKILL.md.unloaded um und löscht nichts.",
+  "author": {
+    "name": "Aleksey Krivonos",
+    "url": "https://github.com/allgorithm"
+  },
+  "repository": "https://github.com/allgorithm/worktree-skills",
+  "cover": {
+    "path": "images/cover.jpg",
+    "alt": "Schalttafel Worktree-Skills mit Kennzahlen, aktivem Worktree und dem Schalter von SKILL.md zu SKILL.md.unloaded, verbunden mit Claude, Cursor, Gemini und Codex."
+  },
+  "screenshots": [
+    {
+      "path": "images/vorher-nachher.jpg",
+      "alt": "Links verstreute Skill-Ordner mit Warnungen, rechts eine Übersicht mit Anteilen, dem aktiven Skill und dem Schalter ohne Löschen.",
+      "caption": "Entladen benennt SKILL.md um. Es wird nichts gelöscht."
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "worktree-skills",
+        "title": "Skills",
+        "icon": "book",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "events": [
+      { "on": "workspace.created" },
+      { "on": "workspace.removed" },
+      { "on": "workspace.changed" },
+      { "on": "agent.status.changed" }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}
