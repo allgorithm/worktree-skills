@@ -3,7 +3,8 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import './protocol'
 import type { AgentRecord, SkillsSnapshot } from './protocol'
 import { describeAgents, memoryByAgent } from './agents'
-import { collectSkills, markFocused, setSkillLoaded, skillOpenTarget } from './skills'
+import { copySkillName } from './clipboard'
+import { collectSkills, copyHomeSkillToWorktree, markFocused, setSkillLoaded, skillOpenTarget } from './skills'
 
 let current: SkillsSnapshot | null = null
 let tail: Promise<void> = Promise.resolve()
@@ -50,6 +51,19 @@ export default function activate(orca: OrcaWorkerApi): void {
     enqueue(async () => {
       const listed = await orca.host.call('workspace.list')
       await setSkillLoaded({ workspaces: listed.workspaces, homeDir: homedir(), change })
+      return publish(orca, 'full')
+    })
+  )
+  orca.panels.handle('skills.copyName', ({ name }) =>
+    enqueue(async () => {
+      await copySkillName(name)
+      return { copied: true as const }
+    })
+  )
+  orca.panels.handle('skills.copyToProject', (request) =>
+    enqueue(async () => {
+      const listed = await orca.host.call('workspace.list')
+      await copyHomeSkillToWorktree({ workspaces: listed.workspaces, homeDir: homedir(), request })
       return publish(orca, 'full')
     })
   )

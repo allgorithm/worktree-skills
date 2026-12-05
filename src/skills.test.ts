@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { assert, test } from 'orca/testing'
 import type { WorkspaceRef } from './protocol'
 import { describeAgents } from './agents'
-import { collectSkills, parseSkillMarkdown, setSkillLoaded, skillOpenTarget } from './skills'
+import { copySkillName } from './clipboard'
+import { collectSkills, copyHomeSkillToWorktree, parseSkillMarkdown, projectSkillLocation, setSkillLoaded, skillOpenTarget } from './skills'
 
 const fixture = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/sample-worktree')
 
@@ -202,6 +203,42 @@ test('unload renames SKILL.md and keeps the bytes', async () => {
       })
     )
   } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('rejects an empty skill name before touching the clipboard', async () => {
+  await assert.rejects(copySkillName('   '), /no name/)
+})
+
+test('copies a home skill into the active worktree and leaves the home copy', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'worktree-skills-home-'))
+  const root = await mkdtemp(path.join(tmpdir(), 'worktree-skills-project-'))
+  try {
+    const source = path.join(home, '.cursor', 'skills', 'demo')
+    await mkdir(path.join(source, 'references'), { recursive: true })
+    await writeFile(path.join(source, 'SKILL.md.unloaded'), '---\nname: demo\ndescription: From home.\n---\n')
+    await writeFile(path.join(source, 'references', 'note.md'), 'keep')
+    assert.equal(projectSkillLocation('~/.cursor/skills-cursor/bundled'), '.cursor/skills/bundled')
+    await copyHomeSkillToWorktree({
+      workspaces: [workspace('wt', 'Demo', root, 'main')],
+      homeDir: home,
+      request: { location: '~/.cursor/skills/demo', identity: source, workspaceId: 'wt' }
+    })
+    assert.equal(await readFile(path.join(root, '.cursor', 'skills', 'demo', 'SKILL.md'), 'utf8'), '---\nname: demo\ndescription: From home.\n---\n')
+    assert.equal(await readFile(path.join(root, '.cursor', 'skills', 'demo', 'references', 'note.md'), 'utf8'), 'keep')
+    assert.equal(await readFile(path.join(source, 'SKILL.md.unloaded'), 'utf8'), '---\nname: demo\ndescription: From home.\n---\n')
+    await assert.rejects(
+      copyHomeSkillToWorktree({
+        workspaces: [workspace('wt', 'Demo', root, 'main')],
+        homeDir: home,
+        request: { location: '~/.cursor/skills/demo', identity: source, workspaceId: 'wt' }
+      }),
+      /already in the project/
+    )
+    assert.equal(await readFile(path.join(root, '.cursor', 'skills', 'demo', 'references', 'note.md'), 'utf8'), 'keep')
+  } finally {
+    await rm(home, { recursive: true, force: true })
     await rm(root, { recursive: true, force: true })
   }
 })

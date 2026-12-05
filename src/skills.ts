@@ -1,6 +1,6 @@
-import { readdir, readFile, realpath, rename, stat } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { SkillLoadChange, SkillOpenRequest, SkillRecord, SkillsSnapshot, WorkspaceRef, WorktreeSkills } from './protocol'
+import type { SkillCopyRequest, SkillLoadChange, SkillOpenRequest, SkillRecord, SkillsSnapshot, WorkspaceRef, WorktreeSkills } from './protocol'
 
 const LOADED_FILE = 'SKILL.md'
 const UNLOADED_FILE = 'SKILL.md.unloaded'
@@ -213,7 +213,7 @@ async function readSkill(
   }
 }
 
-/** Editor-Pfad, wenn die Datei in einem Checkout liegt, sonst eine `file:`-Adresse. */
+/** Editor path when the file sits in a checkout, otherwise a `file:` URL. */
 export function skillOpenTarget(input: {
   workspaces: readonly WorkspaceRef[]
   homeDir: string
@@ -282,6 +282,138 @@ export async function setSkillLoaded(input: {
     throw new Error('The skill file was not found. Nothing was deleted.')
   }
   await rename(from, to)
+}
+
+const HOME_PROJECT_ROOTS = [
+  { prefix: '.agents/skills/', dest: '.agents/skills/' },
+  { prefix: '.cursor/skills-cursor/', dest: '.cursor/skills/' },
+  { prefix: '.cursor/skills/', dest: '.cursor/skills/' },
+  { prefix: '.claude/skills/', dest: '.claude/skills/' },
+  { prefix: '.codex/skills/', dest: '.codex/skills/' },
+  { prefix: '.gemini/config/skills/', dest: '.gemini/skills/' },
+  { prefix: '.gemini/skills/', dest: '.gemini/skills/' },
+  { prefix: '.qwen/skills/', dest: '.qwen/skills/' }
+] as const
+
+/** Project-relative folder for a home skill location. Bundled Cursor skills land in `.cursor/skills`. */
+export function projectSkillLocation(location: string): string | null {
+  const relative = location.startsWith('~/') ? location.slice(2) : location
+  const match = HOME_PROJECT_ROOTS.find((root) => relative.startsWith(root.prefix))
+  if (!match) return null
+  const rest = relative.slice(match.prefix.length)
+  if (!rest || rest.split('/').some((part) => part === '' || part === '.' || part === '..')) return null
+  return `${match.dest}${rest}`
+}
+
+/** Copies a home skill folder into the active worktree and loads it there. The home copy stays. */
+export async function copyHomeSkillToWorktree(input: {
+  workspaces: readonly WorkspaceRef[]
+  homeDir: string
+  request: SkillCopyRequest
+}): Promise<void> {
+  const workspace = input.workspaces.find((entry) => entry.id === input.request.workspaceId)
+  if (!workspace) throw new Error('The worktree is unknown. Nothing was copied.')
+  const source = skillDirectory(input.homeDir, input.request.location)
+  const destinationRelative = projectSkillLocation(input.request.location)
+  const destination = destinationRelative ? skillDirectory(workspace.path, destinationRelative) : null
+  if (!source || !destination || !underHomeSkillRoot(input.homeDir, source)) {
+    throw new Error('This path is outside the skills folder. Nothing was copied.')
+  }
+  const sourceStat = await lstatSafe(source)
+  if (!sourceStat?.isDirectory() || sourceStat.isSymbolicLink()) {
+    throw new Error('The skill folder was not found. Nothing was copied.')
+  }
+  let real = source
+  try {
+    real = await realpath(source)
+  } catch {
+    throw new Error('The skill folder was not found. Nothing was copied.')
+  }
+  let claimed = ''
+  try {
+    claimed = await realpath(input.request.identity)
+  } catch {
+    claimed = ''
+  }
+  if (claimed !== real || !(await realUnderHomeSkillRoot(input.homeDir, real))) {
+    throw new Error('The skill path does not match. Nothing was copied.')
+  }
+  if ((await pathKind(path.join(source, LOADED_FILE))) === 'missing' && (await pathKind(path.join(source, UNLOADED_FILE))) === 'missing') {
+    throw new Error('The skill file was not found. Nothing was copied.')
+  }
+  await mkdir(path.dirname(destination), { recursive: true })
+  try {
+    await mkdir(destination)
+  } catch (error) {
+    const code = typeof error === 'object' && error && 'code' in error ? error.code : ''
+    if (code === 'EEXIST') throw new Error('This skill is already in the project. Nothing was copied.')
+    throw new Error('The skill could not be copied. Nothing was copied.')
+  }
+  try {
+    await copySkillTree(source, destination)
+    const loaded = path.join(destination, LOADED_FILE)
+    const unloaded = path.join(destination, UNLOADED_FILE)
+    if ((await pathKind(loaded)) === 'missing' && (await pathKind(unloaded)) !== 'missing') await rename(unloaded, loaded)
+  } catch (error) {
+    await rm(destination, { recursive: true, force: true })
+    if (error instanceof Error && error.message.startsWith('This skill')) throw error
+    throw new Error('The skill could not be copied. Nothing was copied.')
+  }
+}
+
+async function realUnderHomeSkillRoot(homeDir: string, skillReal: string): Promise<boolean> {
+  for (const root of homeSkillRoots(homeDir)) {
+    try {
+      const base = await realpath(root.path)
+      if (skillReal === base || skillReal.startsWith(base + path.sep)) return true
+    } catch {
+      // That skill root is not on disk.
+    }
+  }
+  return false
+}
+
+function underHomeSkillRoot(homeDir: string, skillDir: string): boolean {
+  const full = path.resolve(skillDir)
+  return homeSkillRoots(homeDir).some((root) => {
+    const base = path.resolve(root.path)
+    return full === base || full.startsWith(base + path.sep)
+  })
+}
+
+async function lstatSafe(target: string): Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean } | null> {
+  try {
+    return await lstat(target)
+  } catch {
+    return null
+  }
+}
+
+async function copySkillTree(from: string, to: string): Promise<void> {
+  let files = 0
+  let bytes = 0
+  const visit = async (src: string, dest: string, depth: number): Promise<void> => {
+    if (depth > 6) throw new Error('This skill is nested too deeply. Nothing was copied.')
+    await mkdir(dest, { recursive: true })
+    const entries = await readdir(src, { withFileTypes: true })
+    for (const entry of entries) {
+      if (SKIP.has(entry.name) || entry.isSymbolicLink()) continue
+      if (files >= 500 || bytes >= 64 * 1024 * 1024) throw new Error('This skill is too large to copy. Nothing was copied.')
+      const childSrc = path.join(src, entry.name)
+      const childDest = path.join(dest, entry.name)
+      if (entry.isDirectory()) {
+        await visit(childSrc, childDest, depth + 1)
+        continue
+      }
+      if (!entry.isFile()) continue
+      const info = await stat(childSrc)
+      bytes += info.size
+      if (bytes >= 64 * 1024 * 1024) throw new Error('This skill is too large to copy. Nothing was copied.')
+      files += 1
+      await copyFile(childSrc, childDest)
+    }
+  }
+  await visit(from, to, 0)
 }
 
 function skillRoot(input: { workspaces: readonly WorkspaceRef[]; homeDir: string; change: SkillLoadChange }): string {

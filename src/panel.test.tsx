@@ -70,11 +70,11 @@ test('shows the worktree skill and filters the list', async () => {
   assert.match(before, /By size/)
   assert.match(before, /In every worktree/)
   assert.match(before, /"open":false/)
-  assert.equal(/"text":"Unload"(?!ed)/.test(before), false)
+  assert.equal(/"label":"Unload"/.test(before), false)
   assert.deepEqual(view.warnings, [])
 
   await view.toggle({ type: 'Collapsible', text: /^Demo/ })
-  assert.match(drawn(view), /Unload/)
+  assert.match(drawn(view), /"icon":"pause"/)
   assert.equal(drawn(view).includes('Reads the workspace'), false)
   await view.toggle({ type: 'Collapsible', label: 'demo' })
   assert.match(drawn(view), /Reads the workspace/)
@@ -121,12 +121,12 @@ test('unload asks to rename the skill file and keeps the row', async () => {
   })
   const view = await mount(panel, { host })
   await view.toggle({ type: 'Collapsible', text: /^Demo/ })
-  await view.press({ text: 'Unload' })
+  await view.press({ label: 'Unload' })
   assert.deepEqual(change, { scope: 'worktree', scopeId: 'wt-demo', location: '.agents/skills/demo', loaded: false })
   const after = drawn(view)
-  assert.match(after, /Load/)
+  assert.match(after, /"icon":"play"/)
   assert.match(after, /unloaded/)
-  assert.equal(/"text":"Unload"(?!ed)/.test(after), false)
+  assert.equal(/"label":"Unload"/.test(after), false)
   await view.unmount()
 })
 
@@ -180,7 +180,7 @@ test('shows only unloaded skills and opens the skill file', async () => {
   })
   await view.toggle({ label: 'Unloaded only' })
   const shown = drawn(view)
-  assert.match(shown, /Load/)
+  assert.match(shown, /"icon":"play"/)
   assert.match(shown, /demo/)
   await view.toggle({ type: 'Collapsible', label: 'demo · unloaded' })
   await view.press({ text: 'Open' })
@@ -207,6 +207,50 @@ test('counts one shared skill across checkouts', async () => {
   await view.select({ label: 'Scope' }, 'all')
   await view.toggle({ type: 'Collapsible', text: /^Demo/ })
   assert.match(drawn(view), /in 2 checkouts/)
+  await view.unmount()
+})
+
+test('copies the skill name', async () => {
+  let request: unknown
+  const view = await mount(panel, {
+    host: mockHost({
+      requests: {
+        'skills.snapshot': () => loaded,
+        'skills.copyName': (input) => {
+          request = input
+          return { copied: true }
+        }
+      }
+    })
+  })
+  await view.toggle({ type: 'Collapsible', text: /^Demo/ })
+  await view.press({ label: 'Copy name' })
+  assert.deepEqual(request, { name: 'demo' })
+  assert.match(drawn(view), /"icon":"check"/)
+  await view.unmount()
+})
+
+test('copies a home skill into the active worktree', async () => {
+  let request: unknown
+  const host = mockHost({
+    requests: {
+      'skills.snapshot': () => loaded,
+      'skills.copyToProject': (input) => {
+        request = input
+        return loaded
+      }
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.toggle({ type: 'Collapsible', text: /^In every worktree/ })
+  assert.match(drawn(view), /"icon":"download"/)
+  assert.match(drawn(view), /Copies this skill into the active worktree/)
+  await view.press({ label: 'To project' })
+  assert.deepEqual(request, {
+    location: '~/.cursor/skills/everywhere-skill',
+    identity: 'home-id',
+    workspaceId: 'wt-demo'
+  })
   await view.unmount()
 })
 

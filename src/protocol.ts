@@ -34,6 +34,15 @@ export interface SkillOpenRequest extends SkillLoadChange {
   identity: string
 }
 
+export interface SkillCopyRequest {
+  /** Home skill location, such as `~/.cursor/skills/demo`. */
+  location: string
+  /** Canonical folder path of the home skill. */
+  identity: string
+  /** Active worktree that receives the copy. */
+  workspaceId: string
+}
+
 export interface WorktreeSkills {
   id: string
   name: string
@@ -72,6 +81,10 @@ declare module 'orca' {
     'skills.setLoaded': { input: SkillLoadChange; output: SkillsSnapshot }
     /** Opens `SKILL.md` in the editor or, outside a checkout, in the system. */
     'skills.open': { input: SkillOpenRequest; output: { opened: true; external?: string } }
+    /** Copies a home skill into the active worktree. The home copy stays. */
+    'skills.copyToProject': { input: SkillCopyRequest; output: SkillsSnapshot }
+    /** Copies the skill name to the system clipboard. */
+    'skills.copyName': { input: { name: string }; output: { copied: true } }
   }
   interface PluginPanelEvents {
     'skills.updated': SkillsSnapshot

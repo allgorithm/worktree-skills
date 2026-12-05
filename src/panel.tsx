@@ -9,6 +9,7 @@ import {
   Grid,
   Heading,
   host,
+  IconButton,
   Input,
   plugin,
   RadioGroup,
@@ -40,6 +41,7 @@ const bySize = atom(true)
 const expanded = atom<readonly string[]>([])
 const openedSkills = atom<readonly string[]>([])
 const pending = atom<string | null>(null)
+const copiedName = atom<string | null>(null)
 
 function worktreeKey(id: string): string {
   return `wt:${id}`
@@ -63,6 +65,42 @@ async function changeLoaded(scopeId: string, skill: SkillRecord, loaded: boolean
   } catch (error) {
     set(errorTitle, 'Skill not changed')
     set(loadError, error instanceof Error ? error.message : 'The skill was not changed. Nothing was deleted.')
+  } finally {
+    set(pending, null)
+  }
+}
+
+async function copyName(scopeId: string, skill: SkillRecord): Promise<void> {
+  const key = skillKey(scopeId, skill.location)
+  set(pending, key)
+  try {
+    await plugin.request('skills.copyName', { name: skill.name })
+    set(copiedName, key)
+    set(loadError, null)
+    setTimeout(() => {
+      try {
+        if (read(copiedName) === key) set(copiedName, null)
+      } catch {
+        // The panel closed before the icon reset.
+      }
+    }, 1200)
+  } catch (error) {
+    set(errorTitle, 'Name not copied')
+    set(loadError, error instanceof Error ? error.message : 'The skill name was not copied.')
+  } finally {
+    set(pending, null)
+  }
+}
+
+async function copyToProject(skill: SkillRecord, workspaceId: string): Promise<void> {
+  const key = skillKey(HOME_KEY, skill.location)
+  set(pending, key)
+  try {
+    apply(await plugin.request('skills.copyToProject', { location: skill.location, identity: skill.identity, workspaceId }))
+    set(loadError, null)
+  } catch (error) {
+    set(errorTitle, 'Skill not copied')
+    set(loadError, error instanceof Error ? error.message : 'The skill was not copied. The home copy is unchanged.')
   } finally {
     set(pending, null)
   }
@@ -174,7 +212,7 @@ export default function Panel() {
             </Text>
           </Stack>
           <Grid columns={2} gap="sm">
-            {shareCircle('neutral', '100%', 'Total', formatBytes(sources.reduce((sum, entry) => sum + entry.bytes, 0)))}
+            {shareCircle('accent', '100%', 'Total', formatBytes(sources.reduce((sum, entry) => sum + entry.bytes, 0)))}
             {shareParts(sources).map((entry) =>
               shareCircle(entry.tone, percentText(entry.percent, entry.bytes), entry.source, `${formatBytes(entry.bytes)} · ${entry.count}`)
             )}
@@ -268,11 +306,23 @@ export default function Panel() {
               open,
               queryText !== '' || onlyUnloaded,
               sizeSort,
-              data
+              data,
+              focused?.id ?? null
             )
           )}
           {!queryText || view.home.length > 0
-            ? skillGroup(HOME_KEY, 'In every worktree', homeDescription(view.home), HOME_KEY, view.home, open, queryText !== '' || onlyUnloaded, sizeSort, data)
+            ? skillGroup(
+                HOME_KEY,
+                'In every worktree',
+                homeDescription(view.home),
+                HOME_KEY,
+                view.home,
+                open,
+                queryText !== '' || onlyUnloaded,
+                sizeSort,
+                data,
+                focused?.id ?? null
+              )
             : null}
         </Box>
       ) : null}
@@ -289,7 +339,8 @@ function skillGroup(
   open: readonly string[],
   forceOpen: boolean,
   sizeSort: boolean,
-  data: SkillsSnapshot | null
+  data: SkillsSnapshot | null,
+  workspaceId: string | null
 ) {
   const shown = forceOpen || open.includes(key)
   return (
@@ -302,13 +353,13 @@ function skillGroup(
       }}
     >
       {shown ? (
-        <Stack gap="sm">{sortSkills(skills, sizeSort).map((skill) => skillRow(scopeId, skill, data ? copyCount(data, skill.identity) : 1))}</Stack>
+        <Stack gap="sm">{sortSkills(skills, sizeSort).map((skill) => skillRow(scopeId, skill, data ? copyCount(data, skill.identity) : 1, workspaceId))}</Stack>
       ) : null}
     </Collapsible>
   )
 }
 
-function skillRow(scopeId: string, skill: SkillRecord, copies: number) {
+function skillRow(scopeId: string, skill: SkillRecord, copies: number, workspaceId: string | null) {
   const key = skillKey(scopeId, skill.location)
   const open = read(openedSkills).includes(key)
   const name = skill.loaded ? skill.name : `${skill.name} · unloaded`
@@ -334,16 +385,42 @@ function skillRow(scopeId: string, skill: SkillRecord, copies: number) {
           ) : null}
         </Collapsible>
       </Box>
-      <Button
-        size="xs"
-        variant="solid"
-        tone={skill.loaded ? 'danger' : 'success'}
-        disabled={read(pending) === key}
-        tooltip={skill.loaded ? 'Renames SKILL.md to SKILL.md.unloaded. Nothing is deleted.' : 'Renames SKILL.md.unloaded back to SKILL.md.'}
-        onPress={() => void changeLoaded(scopeId, skill, !skill.loaded)}
-      >
-        {skill.loaded ? 'Unload' : 'Load'}
-      </Button>
+      <Row gap="xs" align="center">
+        <IconButton
+          icon={read(copiedName) === key ? 'check' : 'copy'}
+          label="Copy name"
+          variant="ghost"
+          tone="neutral"
+          size="xs"
+          disabled={read(pending) === key}
+          tooltip="Copies the skill name."
+          onPress={() => void copyName(scopeId, skill)}
+        />
+        {skill.scope === 'home' ? (
+          <IconButton
+            icon="download"
+            label="To project"
+            variant="ghost"
+            tone="accent"
+            size="xs"
+            disabled={read(pending) === key || !workspaceId}
+            tooltip={workspaceId ? 'Copies this skill into the active worktree and loads it there. The home copy stays.' : 'No active worktree.'}
+            onPress={() => {
+              if (workspaceId) void copyToProject(skill, workspaceId)
+            }}
+          />
+        ) : null}
+        <IconButton
+          icon={skill.loaded ? 'pause' : 'play'}
+          label={skill.loaded ? 'Unload' : 'Load'}
+          variant="ghost"
+          tone={skill.loaded ? 'danger' : 'success'}
+          size="xs"
+          disabled={read(pending) === key}
+          tooltip={skill.loaded ? 'Renames SKILL.md to SKILL.md.unloaded. Nothing is deleted.' : 'Renames SKILL.md.unloaded back to SKILL.md.'}
+          onPress={() => void changeLoaded(scopeId, skill, !skill.loaded)}
+        />
+      </Row>
     </Row>
   )
 }
@@ -416,13 +493,13 @@ function addSource(counts: Map<string, { count: number; bytes: number }>, skill:
 }
 
 function sourceTone(source: string): Tone {
+  if (source === 'Cursor bundled') return 'danger'
   if (source.startsWith('Cursor')) return 'success'
   if (source === 'Claude') return 'warning'
   if (source === 'Codex') return 'danger'
-  if (source === 'Gemini') return 'accent'
-  if (source === 'Qwen') return 'accent'
-  if (source === 'Agent Skills') return 'accent'
-  return 'neutral'
+  if (source === 'Project') return 'warning'
+  if (source === 'Qwen') return 'success'
+  return 'accent'
 }
 
 function shareParts(sources: readonly { source: string; count: number; bytes: number; tone: Tone }[]) {
@@ -454,13 +531,11 @@ function percentText(percent: number, bytes: number): string {
 
 function shareCircle(tone: Tone, percent: string, label: string, detail: string) {
   return (
-    <Box key={label} direction="row" align="center" gap="sm" border radius="lg" padding="sm" background="card">
-      <Box width={56} height={56} minWidth={56} minHeight={56} radius="full" background={tone} align="center" justify="center">
-        <Box width={42} height={42} minWidth={42} minHeight={42} radius="full" background="card" align="center" justify="center">
-          <Text size="xs" weight="semibold">
-            {percent}
-          </Text>
-        </Box>
+    <Box key={label} direction="row" align="center" gap="sm" border={tone} radius="lg" padding="sm" background="card">
+      <Box width={52} height={52} minWidth={52} minHeight={52} radius="full" background={tone} border={tone} align="center" justify="center">
+        <Text size="xs" weight="semibold">
+          {percent}
+        </Text>
       </Box>
       <Stack gap="none">
         <Text weight="semibold">{label}</Text>

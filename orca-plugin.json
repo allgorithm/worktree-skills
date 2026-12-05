@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "worktree-skills",
   "name": "Worktree Skills",
-  "version": "0.1.1",
-  "description": "Shows each worktree's skills, disk usage, and running agents. Unload renames SKILL.md to SKILL.md.unloaded and deletes nothing.",
+  "version": "0.1.2",
+  "description": "Shows each worktree's skills, disk use, and running agents. Icons unload a skill, copy its name, or copy a home skill into the active worktree. Nothing is deleted.",
   "author": {
     "name": "Aleksey Krivonos",
     "url": "https://github.com/allgorithm"
