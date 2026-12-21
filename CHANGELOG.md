@@ -9,7 +9,7 @@ All notable changes to **Worktree Skills** are documented in this file.
 - **Recoverable Context & Bulk Unload:** Warning circle banner calculating unused active skill tokens over the last 30 days with a one-click non-destructive **Unload unused** action (`skills.setLoadedBatch`).
 - **30-Day Usage Tracking (v2):** Live `agent.tool.after` hook tracking plus incremental byte-offset scanning of recent Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`) session logs with Call-ID deduplication and rolling 30-day day-bucket pruning in `storage:own`.
 - **Read-Only Context & MCP Section:** Scans `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/agents/*.md`, and MCP server names (`.mcp.json`, `~/.claude.json`, `~/.codex/config.toml`, `~/.gemini/settings.json`) with Skills vs. Memory & Agents token Share-Circles and zero secret exposure.
-- **Sources Token Share-Circles:** Visualizes each skill source's share of loaded context tokens (with disk-share fallback) inside the **Sources** card.
+- **Sources Share-Circles Dashboard:** Placed directly below the `This worktree` KPI card with an explicit scope badge (`This worktree + Everywhere`, `This project + Everywhere`, `All checkouts + Everywhere`), displaying loaded token share, consistent loaded disk totals, and `active/total` skill counts per source.
 - **On-Call Token Cost & Open Folder:** Displays full `SKILL.md` on-call token estimates (`contentTokens`) and adds an **Open folder** button (`skills.openFolder`) in expanded skill cards.
 - **Enterprise UI/UX & Scale:** Card-based layout fixing right-edge switch clipping, structured `Callout` notice for the non-destructive toggle, persistent panel state (`persist: 'plugin'`), and list pagination (`80` rows per page).
 
