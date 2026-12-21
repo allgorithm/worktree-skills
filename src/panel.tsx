@@ -9,37 +9,40 @@ import {
   Grid,
   Heading,
   host,
-  IconButton,
   Input,
   plugin,
   RadioGroup,
   read,
   RelativeTime,
   Row,
+  Separator,
   set,
   Spinner,
   Stack,
   Switch,
   Text,
   update,
+  type OrcaNode,
   type PanelContext,
   type Tone
 } from 'orca'
 import './protocol'
-import type { AgentRecord, SkillRecord, SkillsSnapshot, WorktreeSkills } from './protocol'
+import type { AgentRecord, ContextAssetRecord, SkillLoadChange, SkillRecord, SkillsSnapshot, SkillUsageSummary, WorktreeSkills } from './protocol'
 
 const HOME_KEY = 'home'
+const PAGE_SIZE = 80
 type SkillScope = 'workspace' | 'project' | 'all'
 const snapshot = atom<SkillsSnapshot | null>(null)
 const status = atom<'loading' | 'ready' | 'error'>('loading')
 const loadError = atom<string | null>(null)
 const errorTitle = atom('Could not read skills')
 const query = atom('')
-const scope = atom<SkillScope>('workspace')
-const unloadedOnly = atom(false)
-const bySize = atom(true)
-const expanded = atom<readonly string[]>([])
-const openedSkills = atom<readonly string[]>([])
+const scope = atom<SkillScope>('scope', 'workspace', { persist: 'plugin' })
+const unloadedOnly = atom('unloadedOnly', false, { persist: 'plugin' })
+const unusedOnly = atom('unusedOnly', false, { persist: 'plugin' })
+const expanded = atom<readonly string[]>('expanded', [], { persist: 'plugin' })
+const openedSkills = atom<readonly string[]>('openedSkills', [], { persist: 'plugin' })
+const listLimits = atom<Record<string, number>>({})
 const pending = atom<string | null>(null)
 const copiedName = atom<string | null>(null)
 
@@ -65,6 +68,20 @@ async function changeLoaded(scopeId: string, skill: SkillRecord, loaded: boolean
   } catch (error) {
     set(errorTitle, 'Skill not changed')
     set(loadError, error instanceof Error ? error.message : 'The skill was not changed. Nothing was deleted.')
+  } finally {
+    set(pending, null)
+  }
+}
+
+async function unloadUnusedSkills(changes: readonly SkillLoadChange[]): Promise<void> {
+  if (changes.length === 0) return
+  set(pending, 'bulk:unload-unused')
+  try {
+    apply(await plugin.request('skills.setLoadedBatch', { changes: [...changes] }))
+    set(loadError, null)
+  } catch (error) {
+    set(errorTitle, 'Skills not unloaded')
+    set(loadError, error instanceof Error ? error.message : 'Unused skills could not be unloaded. Nothing was deleted.')
   } finally {
     set(pending, null)
   }
@@ -127,6 +144,26 @@ async function openSkill(scopeId: string, skill: SkillRecord): Promise<void> {
   }
 }
 
+async function openSkillFolder(scopeId: string, skill: SkillRecord): Promise<void> {
+  const key = skillKey(scopeId, skill.location)
+  set(pending, key)
+  try {
+    await plugin.request('skills.openFolder', {
+      scope: skill.scope,
+      scopeId,
+      location: skill.location,
+      loaded: skill.loaded,
+      identity: skill.identity
+    })
+    set(loadError, null)
+  } catch (error) {
+    set(errorTitle, 'Folder not opened')
+    set(loadError, error instanceof Error ? error.message : 'The skill folder could not be opened.')
+  } finally {
+    set(pending, null)
+  }
+}
+
 async function reload(): Promise<void> {
   set(status, 'loading')
   try {
@@ -156,109 +193,65 @@ export default function Panel() {
   const queryText = read(query).trim().toLocaleLowerCase('en')
   const scopeValue = read(scope)
   const onlyUnloaded = read(unloadedOnly)
-  const sizeSort = read(bySize)
+  const onlyUnused = Boolean(data?.usageTracked) && read(unusedOnly)
   const open = read(expanded)
-  const busy = read(pending)
-  const view = data ? filterSnapshot(data, queryText, scopeValue, onlyUnloaded) : null
-  const projectCount = data ? countUniqueLoaded(data.worktrees.flatMap((worktree) => worktree.skills)) : 0
-  const homeLoaded = data ? countLoaded(data.home) : 0
-  const sources = data ? sourceTotals(data) : []
+  const view = data ? filterSnapshot(data, queryText, scopeValue, onlyUnloaded, onlyUnused) : null
+  const counted = data ? filterSnapshot(data, '', scopeValue, onlyUnloaded, onlyUnused) : null
   const focused = data?.worktrees.find((worktree) => worktree.focused) ?? null
-  const unreadable = data ? data.worktrees.filter((worktree) => worktree.error).length : 0
+  const sources = counted ? sourceTotals(counted) : []
+  const load = data ? sessionLoad(data) : null
+  const revealed = queryText !== '' || onlyUnloaded || onlyUnused
+  const current = focused && view ? view.worktrees.find((worktree) => worktree.id === focused.id) ?? null : null
+  const others = view ? view.worktrees.filter((worktree) => worktree.id !== focused?.id && (worktree.skills.length > 0 || worktree.error)) : []
+  const anySkill = view ? view.home.length > 0 || view.worktrees.some((worktree) => worktree.skills.length > 0) : false
+  const showHome = view ? view.home.length > 0 || (!queryText && !onlyUnloaded && !onlyUnused) : false
+  const showCurrent = current ? current.skills.length > 0 || Boolean(current.error) || (!queryText && !onlyUnloaded && !onlyUnused) : false
+  const showEmpty = Boolean(view) && !anySkill && (queryText !== '' || onlyUnloaded || onlyUnused)
 
   return (
     <Stack gap="md">
-      <Box background="accent" border="accent" radius="lg" padding="md" gap="sm">
-        <Row justify="between" align="center">
-          <Heading>Skills</Heading>
-          <Button icon="refresh" variant="solid" tone="accent" size="sm" disabled={phase === 'loading'} onPress={() => void reload()}>
-            Refresh
-          </Button>
+      <Box background="card" border radius="lg" padding="md" gap="xs">
+        <Row justify="between" align="center" gap="sm">
+          <Stack gap="xs">
+            <Row align="center" gap="xs" wrap>
+              <Heading>{focused?.name ?? 'Skills'}</Heading>
+              <Badge tone={focused ? 'success' : 'neutral'}>{headerSubtitle(data, phase, focused)}</Badge>
+            </Row>
+            <Text muted size="xs">
+              Manage skill context load across this worktree and user roots.
+            </Text>
+          </Stack>
+          <Box shrink={false}>
+            <Button icon="refresh" variant="solid" tone="accent" size="sm" disabled={phase === 'loading'} onPress={() => void reload()}>
+              Refresh
+            </Button>
+          </Box>
         </Row>
-        <Text size="sm">Project skills live under their worktree. User skills apply in every checkout.</Text>
-        {data ? (
-          <Row gap="xs" align="center" wrap>
-            <Badge tone="accent">Dashboard</Badge>
-            <Text muted size="xs">
-              As of
-            </Text>
-            <RelativeTime at={data.scannedAt} muted />
-          </Row>
-        ) : null}
       </Box>
-      {data ? (
-        <Grid columns={2} gap="sm">
-          {metric('accent', 'Worktrees', data.worktrees.length)}
-          {metric('success', 'In checkout', projectCount)}
-          {metric('warning', 'Everywhere', homeLoaded)}
-          {unreadable > 0 ? metric('danger', 'Unreadable', unreadable) : metric('neutral', 'Sources', sources.length)}
-        </Grid>
-      ) : null}
-      {focused ? (
-        <Box background="success" border="success" radius="lg" padding="md" gap="xs">
-          <Row justify="between" align="center">
-            <Text weight="semibold">{focused.name}</Text>
-            <Badge tone="success">Active</Badge>
+      {load ? dashboard(load, focused !== null) : null}
+      <Box background="card" border radius="lg" padding="sm" gap="sm">
+        <Input label="Search" type="search" placeholder="Name, description, or source" value={read(query)} onChange={(value) => set(query, value)} />
+        <Row justify="between" align="center" gap="sm" wrap>
+          <RadioGroup
+            label="Scope"
+            labelHidden
+            orientation="horizontal"
+            value={scopeValue}
+            options={[
+              { value: 'workspace', label: 'Workspace' },
+              { value: 'project', label: 'Project' },
+              { value: 'all', label: 'All' }
+            ]}
+            onChange={(value) => {
+              if (value === 'workspace' || value === 'project' || value === 'all') set(scope, value)
+            }}
+          />
+          <Row gap="md" wrap>
+            <Switch label="Unloaded only" checked={onlyUnloaded} onChange={(checked) => set(unloadedOnly, checked)} />
+            {data?.usageTracked ? <Switch label="Unused only" checked={read(unusedOnly)} onChange={(checked) => set(unusedOnly, checked)} /> : null}
           </Row>
-          <Text size="sm">{worktreeDescription(focused)}</Text>
-        </Box>
-      ) : null}
-      {sources.length > 0 ? (
-        <Box background="card" border radius="lg" padding="md" gap="sm">
-          <Stack gap="none">
-            <Text weight="semibold">Sources</Text>
-            <Text muted size="xs">
-              Share of disk space for loaded skills.
-            </Text>
-          </Stack>
-          <Grid columns={2} gap="sm">
-            {shareCircle('accent', '100%', 'Total', formatBytes(sources.reduce((sum, entry) => sum + entry.bytes, 0)))}
-            {shareParts(sources).map((entry) =>
-              shareCircle(entry.tone, percentText(entry.percent, entry.bytes), entry.source, `${formatBytes(entry.bytes)} · ${entry.count}`)
-            )}
-          </Grid>
-        </Box>
-      ) : null}
-      <Box background="muted" border radius="lg" padding="md" gap="sm">
-        <Text weight="semibold">Loaded agents</Text>
-        {data && data.agents.length > 0 ? (
-          <Stack gap="sm">
-            {data.agents.map((agent) => agentRow(agent, data.agents))}
-          </Stack>
-        ) : (
-          <Text muted size="sm">
-            No agent is loaded in the active worktree.
-          </Text>
-        )}
+        </Row>
       </Box>
-      <RadioGroup
-        label="Scope"
-        labelHidden
-        orientation="horizontal"
-        value={scopeValue}
-        options={[
-          { value: 'workspace', label: 'Workspace' },
-          { value: 'project', label: 'Project' },
-          { value: 'all', label: 'All' }
-        ]}
-        onChange={(value) => {
-          if (value === 'workspace' || value === 'project' || value === 'all') set(scope, value)
-        }}
-      />
-      <Row gap="md" wrap>
-        <Switch label="Unloaded only" checked={onlyUnloaded} onChange={(checked) => set(unloadedOnly, checked)} />
-        <Switch label="By size" checked={sizeSort} onChange={(checked) => set(bySize, checked)} />
-      </Row>
-      <Text muted size="xs">
-        Loaded means available. Orca does not report which skill an agent is currently running.
-      </Text>
-      <Input
-        label="Search"
-        type="search"
-        placeholder="Name or description"
-        value={read(query)}
-        onChange={(value) => set(query, value)}
-      />
       {message ? (
         <Callout tone="danger" title={read(errorTitle)}>
           {message}
@@ -281,153 +274,336 @@ export default function Panel() {
       {view && data && data.worktrees.length > 0 && view.worktrees.length === 0 && !queryText ? (
         <Callout title="No active workspace">No worktree is clearly the current one. Switch to Project or All to see checkouts.</Callout>
       ) : null}
-      {view && view.worktrees.length === 0 && view.home.length === 0 ? (
+      {data ? (
+        <Callout tone="neutral" icon="info" title="Non-destructive skill toggle">
+          On keeps SKILL.md available to the next agent. Off renames it to SKILL.md.unloaded. Nothing is deleted. Usage counts come from tool calls and recent session logs.
+        </Callout>
+      ) : null}
+      {showEmpty ? (
         <EmptyState
           icon="search"
-          title={onlyUnloaded && !queryText ? 'No unloaded skills' : 'No matches'}
-          description={onlyUnloaded && !queryText ? 'Every skill is loaded.' : 'No skill matches the search.'}
+          title={onlyUnloaded && !queryText ? 'No unloaded skills' : onlyUnused && !queryText ? 'No unused skills' : 'No matches'}
+          description={onlyUnloaded && !queryText ? 'Every skill is loaded.' : onlyUnused && !queryText ? 'Every tracked skill was used in the last 30 days.' : 'No skill matches the search.'}
         />
       ) : null}
-      {view && (view.worktrees.length > 0 || view.home.length > 0) ? (
-        <Box background="muted" border radius="lg" padding="sm" gap="sm">
-          <Stack gap="none">
-            <Text weight="semibold">Loaded skills</Text>
-            <Text muted size="xs">
-              The toggle only renames SKILL.md. Nothing is deleted.
-            </Text>
-          </Stack>
-          {view.worktrees.map((worktree) =>
-            skillGroup(
-              worktreeKey(worktree.id),
-              worktree.name,
-              worktreeDescription(worktree),
-              worktree.id,
-              worktree.skills,
-              open,
-              queryText !== '' || onlyUnloaded,
-              sizeSort,
-              data,
-              focused?.id ?? null
+      {view && data && showHome
+        ? fold(
+            'everywhere',
+            'Everywhere',
+            everywhereMeaning(view.home),
+            revealed || open.includes('everywhere'),
+            view.home.length > 0 ? skillRows(HOME_KEY, view.home, data, focused?.id ?? null) : <Text muted size="sm">Nothing in the home directory.</Text>
+          )
+        : null}
+      {view && data && showCurrent && current
+        ? skillSection({
+            title: 'This checkout',
+            description: `${worktreeDescription(current)}. Skills saved in this checkout. They load only here.`,
+            scopeId: current.id,
+            skills: current.skills,
+            note: current.error,
+            data,
+            workspaceId: focused?.id ?? null
+          })
+        : null}
+      {view && data
+        ? others.map((worktree) => {
+            const key = worktreeKey(worktree.id)
+            const shown = revealed || open.includes(key)
+            return (
+              <Box key={key} background="card" border radius="lg" padding="sm">
+                <Collapsible
+                  title={worktree.name}
+                  description={worktreeDescription(worktree)}
+                  open={shown}
+                  onChange={(next) => {
+                    update(expanded, (keys) => (next ? (keys.includes(key) ? keys : [...keys, key]) : keys.filter((entry) => entry !== key)))
+                  }}
+                >
+                  {shown ? (
+                    <Stack gap="sm">
+                      {worktree.error ? <Text size="sm">{worktree.error}</Text> : null}
+                      {sortSkills(worktree.skills).map((skill) => skillRow(worktree.id, skill, data, focused?.id ?? null))}
+                    </Stack>
+                  ) : null}
+                </Collapsible>
+              </Box>
             )
-          )}
-          {!queryText || view.home.length > 0
-            ? skillGroup(
-                HOME_KEY,
-                'In every worktree',
-                homeDescription(view.home),
-                HOME_KEY,
-                view.home,
-                open,
-                queryText !== '' || onlyUnloaded,
-                sizeSort,
-                data,
-                focused?.id ?? null
+          })
+        : null}
+      {data ? (
+        <Stack gap="sm">
+          {fold('all-checkouts', 'All checkouts', allCheckoutsMeaning(data.worktrees.length), open.includes('all-checkouts'), checkoutList(data.worktrees))}
+          {fold('sources', 'Sources', sourcesMeaning(sources.length), open.includes('sources'), sourceList(sources))}
+          {(data.contextAssets?.length ?? 0) > 0
+            ? fold(
+                'context-assets',
+                'Context & MCP',
+                contextAssetsMeaning(data.contextAssets ?? []),
+                open.includes('context-assets'),
+                contextAssetsList(data.contextAssets ?? [], load?.tokens ?? 0)
               )
             : null}
-        </Box>
+          {fold(AGENTS_KEY, agentTitle(data.agents.length), 'Agents running in the active worktree, with memory when it can be measured.', open.includes(AGENTS_KEY), agentList(data.agents))}
+        </Stack>
       ) : null}
     </Stack>
   )
 }
 
-function skillGroup(
-  key: string,
-  title: string,
-  description: string,
-  scopeId: string,
-  skills: readonly SkillRecord[],
-  open: readonly string[],
-  forceOpen: boolean,
-  sizeSort: boolean,
-  data: SkillsSnapshot | null,
-  workspaceId: string | null
-) {
-  const shown = forceOpen || open.includes(key)
+const AGENTS_KEY = 'agents'
+
+function headerSubtitle(data: SkillsSnapshot | null, phase: 'loading' | 'ready' | 'error', focused: WorktreeSkills | null): string {
+  if (!data) return phase === 'loading' ? 'Reading skills' : 'No skills yet'
+  if (!focused) return 'No active worktree'
+  return focused.kind === 'folder' ? 'Folder' : (focused.branch ?? 'no branch')
+}
+
+function dashboard(load: SessionLoad, focused: boolean) {
+  const top = load.highest
+  const bulkBusy = read(pending) === 'bulk:unload-unused'
+  const totalContextTokens = load.tokens + load.extraTokens
+  const usedTokens = Math.max(0, load.tokens - load.recoverableTokens)
+  const efficiencyPercent = load.tokens > 0 ? Math.round((usedTokens / load.tokens) * 100) : 100
+  const skillsContextShare = totalContextTokens > 0 ? Math.round((load.tokens / totalContextTokens) * 100) : load.skills > 0 ? 100 : 0
+  const activeSkillPercent = load.totalSkills > 0 ? Math.round((load.skills / load.totalSkills) * 100) : 0
+  const unusedTokenPercent = load.tokens > 0 ? Math.round((load.recoverableTokens / load.tokens) * 100) : 0
+  const tokenCircleText = load.usageTracked && load.tokens > 0 ? `${efficiencyPercent}%` : `${skillsContextShare}%`
+  const tokenCircleTone: Tone = load.usageTracked && load.recoverableTokens > 0 ? (efficiencyPercent < 50 ? 'warning' : 'accent') : 'accent'
+  const tokenCircleSub =
+    load.usageTracked && load.tokens > 0
+      ? `${efficiencyPercent}% used (30d)`
+      : load.extraTokens > 0
+        ? `+~${formatTokens(load.extraTokens)} memory`
+        : 'skills per session'
+
   return (
-    <Collapsible
-      title={title}
-      description={description}
-      open={shown}
-      onChange={(next) => {
-        update(expanded, (keys) => (next ? (keys.includes(key) ? keys : [...keys, key]) : keys.filter((entry) => entry !== key)))
-      }}
-    >
-      {shown ? (
-        <Stack gap="sm">{sortSkills(skills, sizeSort).map((skill) => skillRow(scopeId, skill, data ? copyCount(data, skill.identity) : 1, workspaceId))}</Stack>
+    <Box background="card" border radius="lg" padding="md" gap="sm">
+      <Row justify="between" align="center" gap="sm">
+        <Text weight="semibold">{focused ? 'This worktree' : 'Loaded skills'}</Text>
+        <Row gap="xs" align="center" wrap>
+          {load.mcpCount > 0 ? <Badge tone="neutral">{`${load.mcpCount} MCP`}</Badge> : null}
+          <Badge tone={load.skills > 0 ? 'accent' : 'neutral'}>{`${load.skills} active`}</Badge>
+        </Row>
+      </Row>
+      <Grid columns={2} gap="sm">
+        <Box direction="row" align="center" gap="sm" background="muted" border={tokenCircleTone} radius="lg" padding="sm">
+          <Box width={50} height={50} minWidth={50} minHeight={50} radius="full" background={tokenCircleTone} border={tokenCircleTone} align="center" justify="center">
+            <Text size="xs" weight="semibold">
+              {tokenCircleText}
+            </Text>
+          </Box>
+          <Stack gap="none">
+            <Heading level={2}>{`~${formatTokens(load.tokens)}`}</Heading>
+            <Text muted size="xs">
+              context tokens
+            </Text>
+            <Text muted size="xs">
+              {tokenCircleSub}
+            </Text>
+          </Stack>
+        </Box>
+        <Box direction="row" align="center" gap="sm" background="muted" border="success" radius="lg" padding="sm">
+          <Box width={50} height={50} minWidth={50} minHeight={50} radius="full" background="success" border="success" align="center" justify="center">
+            <Text size="xs" weight="semibold">
+              {`${activeSkillPercent}%`}
+            </Text>
+          </Box>
+          <Stack gap="none">
+            <Heading level={2}>{formatBytes(load.bytes)}</Heading>
+            <Text muted size="xs">
+              on disk
+            </Text>
+            <Text muted size="xs">
+              {`${load.skills}/${load.totalSkills} loaded`}
+            </Text>
+          </Stack>
+        </Box>
+      </Grid>
+      {load.usageTracked && load.unusedLoaded.length > 0 ? (
+        <Box background="card" border="warning" radius="lg" padding="sm">
+          <Row align="center" justify="between" gap="sm">
+            <Box direction="row" align="center" gap="sm" grow minWidth={0}>
+              <Box width={44} height={44} minWidth={44} minHeight={44} radius="full" background="warning" border="warning" align="center" justify="center">
+                <Text size="xs" weight="semibold">
+                  {load.tokens > 0 ? `${unusedTokenPercent}%` : String(load.unusedLoaded.length)}
+                </Text>
+              </Box>
+              <Stack gap="none">
+                <Text size="sm" weight="semibold">
+                  {`~${formatTokens(load.recoverableTokens)} tokens recoverable`}
+                </Text>
+                <Text muted size="xs">
+                  {`${load.unusedLoaded.length} unused active ${load.unusedLoaded.length === 1 ? 'skill' : 'skills'} (30d)`}
+                </Text>
+              </Stack>
+            </Box>
+            <Box shrink={false}>
+              <Button size="xs" variant="solid" tone="warning" disabled={bulkBusy} onPress={() => void unloadUnusedSkills(load.unusedLoaded)}>
+                Unload unused
+              </Button>
+            </Box>
+          </Row>
+        </Box>
       ) : null}
-    </Collapsible>
+      <Text muted size="xs">
+        {load.skills === 0
+          ? 'No skill is on. Disk and tokens count loaded skills from Everywhere and this checkout.'
+          : 'Loaded skills from Everywhere and this checkout. Tokens estimate the name and description, about 4 characters each. Manual skills add none.'}
+      </Text>
+      {top || load.extraTokens > 0 || load.mcpCount > 0 ? (
+        <>
+          <Separator />
+          <Stack gap="xs">
+            {top ? (
+              <Text muted size="xs">
+                {`Highest: ${top.name}, ~${formatTokens(top.tokens)} tokens.`}
+              </Text>
+            ) : null}
+            {load.extraTokens > 0 || load.mcpCount > 0 ? (
+              <Text muted size="xs">
+                {[
+                  load.extraTokens > 0 ? `Memory & agents: ~${formatTokens(load.extraTokens)} tokens` : '',
+                  load.mcpCount > 0 ? `${load.mcpCount} MCP ${load.mcpCount === 1 ? 'server' : 'servers'} configured (names only)` : ''
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            ) : null}
+          </Stack>
+        </>
+      ) : null}
+    </Box>
   )
 }
 
-function skillRow(scopeId: string, skill: SkillRecord, copies: number, workspaceId: string | null) {
+function skillSection(input: {
+  title: string
+  description: string
+  scopeId: string
+  skills: readonly SkillRecord[]
+  note?: string
+  data: SkillsSnapshot
+  workspaceId: string | null
+}) {
+  return (
+    <Stack gap="sm">
+      <Row justify="between" align="center" gap="sm">
+        <Stack gap="none">
+          <Text weight="semibold">{input.title}</Text>
+          <Text muted size="xs">
+            {input.description}
+          </Text>
+        </Stack>
+        <Badge tone="neutral">{String(input.skills.length)}</Badge>
+      </Row>
+      {input.note ? <Text size="sm">{input.note}</Text> : null}
+      {input.skills.length > 0 ? skillRows(input.scopeId, input.skills, input.data, input.workspaceId) : null}
+    </Stack>
+  )
+}
+
+function skillRows(scopeId: string, skills: readonly SkillRecord[], data: SkillsSnapshot, workspaceId: string | null) {
+  const sorted = sortSkills(skills)
+  const limit = read(listLimits)[scopeId] ?? PAGE_SIZE
+  const visible = sorted.slice(0, limit)
+  const remaining = sorted.length - visible.length
+  return (
+    <Stack gap="sm">
+      {visible.map((skill) => skillRow(scopeId, skill, data, workspaceId))}
+      {remaining > 0 ? (
+        <Button
+          size="xs"
+          variant="outline"
+          onPress={() => update(listLimits, (current) => ({ ...current, [scopeId]: limit + PAGE_SIZE }))}
+        >
+          {`Show ${Math.min(remaining, PAGE_SIZE)} more (${remaining} left)`}
+        </Button>
+      ) : null}
+    </Stack>
+  )
+}
+
+function skillRow(scopeId: string, skill: SkillRecord, data: SkillsSnapshot, workspaceId: string | null) {
   const key = skillKey(scopeId, skill.location)
   const open = read(openedSkills).includes(key)
-  const name = skill.loaded ? skill.name : `${skill.name} · unloaded`
+  const copies = copyCount(data, skill.identity)
   const shared = copies > 1 ? `in ${copies} checkouts` : ''
+  const usageText = skillUsageLabel(skill, data)
+  const busy = read(pending) === key
   return (
-    <Row key={key} align="start" gap="sm">
-      <Box grow>
-        <Collapsible
-          title={name}
-          description={[skill.source, skill.location, formatBytes(skill.bytes), shared].filter(Boolean).join(' · ')}
-          open={open}
-          onChange={(next) => {
-            update(openedSkills, (keys) => (next ? (keys.includes(key) ? keys : [...keys, key]) : keys.filter((entry) => entry !== key)))
-          }}
-        >
-          {open ? (
-            <Stack gap="xs">
-              <Text size="sm">{skill.description || 'No description.'}</Text>
-              <Button size="xs" variant="outline" tone="accent" disabled={read(pending) === key} onPress={() => void openSkill(scopeId, skill)}>
-                Open
-              </Button>
-            </Stack>
-          ) : null}
-        </Collapsible>
-      </Box>
-      <Row gap="xs" align="center">
-        <IconButton
-          icon={read(copiedName) === key ? 'check' : 'copy'}
-          label="Copy name"
-          variant="ghost"
-          tone="neutral"
-          size="xs"
-          disabled={read(pending) === key}
-          tooltip="Copies the skill name."
-          onPress={() => void copyName(scopeId, skill)}
-        />
-        {skill.scope === 'home' ? (
-          <IconButton
-            icon="download"
-            label="To project"
-            variant="ghost"
-            tone="accent"
-            size="xs"
-            disabled={read(pending) === key || !workspaceId}
-            tooltip={workspaceId ? 'Copies this skill into the active worktree and loads it there. The home copy stays.' : 'No active worktree.'}
-            onPress={() => {
-              if (workspaceId) void copyToProject(skill, workspaceId)
+    <Box key={key} background="card" border radius="lg" padding="sm" gap="xs">
+      <Row align="start" justify="between" gap="sm">
+        <Box grow minWidth={0}>
+          <Collapsible
+            title={skill.name}
+            description={[skill.source, formatBytes(skill.bytes), tokenLabel(skill), usageText, shared].filter(Boolean).join(' · ')}
+            open={open}
+            onChange={(next) => {
+              update(openedSkills, (keys) => (next ? (keys.includes(key) ? keys : [...keys, key]) : keys.filter((entry) => entry !== key)))
             }}
-          />
-        ) : null}
-        <IconButton
-          icon={skill.loaded ? 'pause' : 'play'}
-          label={skill.loaded ? 'Unload' : 'Load'}
-          variant="ghost"
-          tone={skill.loaded ? 'danger' : 'success'}
-          size="xs"
-          disabled={read(pending) === key}
-          tooltip={skill.loaded ? 'Renames SKILL.md to SKILL.md.unloaded. Nothing is deleted.' : 'Renames SKILL.md.unloaded back to SKILL.md.'}
-          onPress={() => void changeLoaded(scopeId, skill, !skill.loaded)}
-        />
+          >
+            {open ? (
+              <Stack gap="sm">
+                <Separator />
+                <Text size="sm">{skill.description || 'No description.'}</Text>
+                <Box background="muted" radius="md" padding="sm" gap="xs">
+                  <Text muted size="xs">
+                    {tokenDetail(skill)}
+                  </Text>
+                  <Text muted size="xs">
+                    {skill.location}
+                  </Text>
+                </Box>
+                <Row gap="xs" wrap>
+                  <Button size="xs" variant="outline" tone="accent" disabled={busy} onPress={() => void openSkill(scopeId, skill)}>
+                    Open
+                  </Button>
+                  <Button size="xs" variant="outline" icon="folder" disabled={busy} onPress={() => void openSkillFolder(scopeId, skill)}>
+                    Open folder
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    icon={read(copiedName) === key ? 'check' : 'copy'}
+                    disabled={busy}
+                    onPress={() => void copyName(scopeId, skill)}
+                  >
+                    {read(copiedName) === key ? 'Copied' : 'Copy name'}
+                  </Button>
+                  {skill.scope === 'home' ? (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      tone="accent"
+                      icon="download"
+                      disabled={busy || !workspaceId}
+                      tooltip={workspaceId ? 'Copies this skill into the active worktree and loads it there. The home copy stays.' : 'No active worktree.'}
+                      onPress={() => {
+                        if (workspaceId) void copyToProject(skill, workspaceId)
+                      }}
+                    >
+                      To project
+                    </Button>
+                  ) : null}
+                </Row>
+              </Stack>
+            ) : null}
+          </Collapsible>
+        </Box>
+        <Box shrink={false}>
+          <Switch key={key} label={skill.loaded ? 'On' : 'Off'} checked={skill.loaded} disabled={busy} onChange={(checked) => void changeLoaded(scopeId, skill, checked)} />
+        </Box>
       </Row>
-    </Row>
+    </Box>
   )
 }
 
-function sortSkills(skills: readonly SkillRecord[], sizeSort: boolean): SkillRecord[] {
+function sortSkills(skills: readonly SkillRecord[]): SkillRecord[] {
   return [...skills].sort((a, b) => {
-    if (sizeSort && a.bytes !== b.bytes) return b.bytes - a.bytes
+    const byCost = contextCost(b) - contextCost(a)
+    if (byCost !== 0) return byCost
+    if (a.bytes !== b.bytes) return b.bytes - a.bytes
     return loadedFirst(a, b)
   })
 }
@@ -443,10 +619,6 @@ function copyCount(data: SkillsSnapshot, identity: string): number {
   return worktrees + home
 }
 
-function countUniqueLoaded(skills: readonly SkillRecord[]): number {
-  return new Set(skills.filter((skill) => skill.loaded).map((skill) => skill.identity)).size
-}
-
 function countLoaded(skills: readonly SkillRecord[]): number {
   return skills.filter((skill) => skill.loaded).length
 }
@@ -458,53 +630,101 @@ function homeDescription(skills: readonly SkillRecord[]): string {
   return [loaded > 0 ? skillCount(loaded, 'user skill', 'user skills') : '', parked > 0 ? `${parked} unloaded` : ''].filter(Boolean).join(' · ')
 }
 
-function metric(tone: Tone, label: string, value: number) {
-  return (
-    <Box background={tone} border={tone} radius="lg" padding="md" gap="xs">
-      <Text size="xs" weight="semibold">
-        {label}
-      </Text>
-      <Heading level={2}>{String(value)}</Heading>
-    </Box>
-  )
+interface SourceTotal {
+  source: string
+  count: number
+  bytes: number
+  tokens: number
 }
 
-function sourceTotals(data: SkillsSnapshot): { source: string; count: number; bytes: number; tone: Tone }[] {
+function sourceTotals(data: SkillsSnapshot): SourceTotal[] {
   const seen = new Set<string>()
-  const counts = new Map<string, { count: number; bytes: number }>()
+  const counts = new Map<string, { count: number; bytes: number; tokens: number }>()
   const consider = (skill: SkillRecord) => {
-    if (!skill.loaded || seen.has(skill.identity)) return
+    if (seen.has(skill.identity)) return
     seen.add(skill.identity)
-    addSource(counts, skill)
+    const current = counts.get(skill.source) ?? { count: 0, bytes: 0, tokens: 0 }
+    counts.set(skill.source, {
+      count: current.count + 1,
+      bytes: current.bytes + skill.bytes,
+      tokens: current.tokens + contextCost(skill)
+    })
   }
   for (const worktree of data.worktrees) {
     for (const skill of worktree.skills) consider(skill)
   }
   for (const skill of data.home) consider(skill)
   return [...counts.entries()]
-    .map(([source, total]) => ({ source, count: total.count, bytes: total.bytes, tone: sourceTone(source) }))
-    .sort((a, b) => b.bytes - a.bytes || b.count - a.count || a.source.localeCompare(b.source, 'en'))
+    .map(([source, total]) => ({ source, count: total.count, bytes: total.bytes, tokens: total.tokens }))
+    .sort((a, b) => b.tokens - a.tokens || b.bytes - a.bytes || b.count - a.count || a.source.localeCompare(b.source, 'en'))
 }
 
-function addSource(counts: Map<string, { count: number; bytes: number }>, skill: SkillRecord): void {
-  if (!skill.loaded) return
-  const current = counts.get(skill.source) ?? { count: 0, bytes: 0 }
-  counts.set(skill.source, { count: current.count + 1, bytes: current.bytes + skill.bytes })
+function fold(key: string, title: string, description: string | undefined, shown: boolean, body: OrcaNode) {
+  return (
+    <Box key={key} background="card" border radius="lg" padding="sm">
+      <Collapsible
+        title={title}
+        description={description}
+        open={shown}
+        onChange={(next) => {
+          update(expanded, (keys) => (next ? (keys.includes(key) ? keys : [...keys, key]) : keys.filter((entry) => entry !== key)))
+        }}
+      >
+        {shown ? body : null}
+      </Collapsible>
+    </Box>
+  )
 }
 
-function sourceTone(source: string): Tone {
-  if (source === 'Cursor bundled') return 'danger'
-  if (source.startsWith('Cursor')) return 'success'
-  if (source === 'Claude') return 'warning'
-  if (source === 'Codex') return 'danger'
-  if (source === 'Project') return 'warning'
-  if (source === 'Qwen') return 'success'
-  return 'accent'
+function checkoutList(worktrees: readonly WorktreeSkills[]) {
+  if (worktrees.length === 0) return <Text muted size="sm">Orca reported no worktree.</Text>
+  return (
+    <Stack gap="sm">
+      {worktrees.map((worktree) => (
+        <Row key={worktree.id} justify="between" align="center" gap="sm">
+          <Text weight="medium">{worktree.name}</Text>
+          <Text muted={!worktree.error} tone={worktree.error ? 'danger' : undefined} size="xs">
+            {checkoutLine(worktree)}
+          </Text>
+        </Row>
+      ))}
+    </Stack>
+  )
 }
 
-function shareParts(sources: readonly { source: string; count: number; bytes: number; tone: Tone }[]) {
-  const weights = sources.map((entry) => (entry.bytes > 0 ? entry.bytes : entry.count))
-  return percents(weights).map((percent, index) => ({ ...sources[index]!, percent }))
+const SOURCE_TONES: readonly Tone[] = ['success', 'warning', 'accent', 'neutral']
+
+function sourceList(sources: readonly SourceTotal[]) {
+  if (sources.length === 0) return <Text muted size="sm">No skills in this scope.</Text>
+  const totalTokens = sources.reduce((sum, entry) => sum + entry.tokens, 0)
+  const totalBytes = sources.reduce((sum, entry) => sum + entry.bytes, 0)
+  const byTokens = totalTokens > 0
+  const weights = sources.map((entry) => (byTokens ? entry.tokens : entry.bytes))
+  const shares = percents(weights)
+  return (
+    <Stack gap="sm">
+      <Text muted size="xs">
+        {byTokens ? 'Share of loaded context tokens in this scope.' : 'Share of disk space in this scope.'}
+      </Text>
+      <Grid columns={2} gap="sm">
+        {shareCircle(
+          'accent',
+          '100%',
+          'Total',
+          byTokens ? `~${formatTokens(totalTokens)} tok · ${formatBytes(totalBytes)}` : formatBytes(totalBytes)
+        )}
+        {sources.map((entry, index) => {
+          const share = shares[index] ?? 0
+          const weight = byTokens ? entry.tokens : entry.bytes
+          const tone = SOURCE_TONES[index % SOURCE_TONES.length] ?? 'neutral'
+          const detail = byTokens
+            ? `~${formatTokens(entry.tokens)} tok · ${formatBytes(entry.bytes)} · ${entry.count}`
+            : `${formatBytes(entry.bytes)} · ${entry.count}`
+          return shareCircle(tone, percentText(share, weight), entry.source, detail)
+        })}
+      </Grid>
+    </Stack>
+  )
 }
 
 function percents(weights: readonly number[]): number[] {
@@ -524,8 +744,8 @@ function percents(weights: readonly number[]): number[] {
   return floors
 }
 
-function percentText(percent: number, bytes: number): string {
-  if (percent === 0 && bytes > 0) return '<1%'
+function percentText(percent: number, weight: number): string {
+  if (percent === 0 && weight > 0) return '<1%'
   return `${percent}%`
 }
 
@@ -545,6 +765,201 @@ function shareCircle(tone: Tone, percent: string, label: string, detail: string)
       </Stack>
     </Box>
   )
+}
+
+function agentList(agents: readonly AgentRecord[]) {
+  if (agents.length === 0) return <Text muted size="sm">No agent is running in the active worktree.</Text>
+  return (
+    <Stack gap="sm">
+      {agents.map((agent) => agentRow(agent, agents))}
+    </Stack>
+  )
+}
+
+function everywhereMeaning(skills: readonly SkillRecord[]): string {
+  return `${homeDescription(skills)}. Skills in the home directory. A new agent loads them in every checkout.`
+}
+
+function allCheckoutsMeaning(count: number): string {
+  const label = count === 1 ? '1 worktree' : `${count} worktrees`
+  return `${label}. Every checkout Orca knows, including ones outside the scope above.`
+}
+
+function sourcesMeaning(count: number): string {
+  const label = count === 0 ? 'None' : count === 1 ? '1 source' : `${count} sources`
+  return `${label}. Where the skills in this scope live, and how much disk each place uses.`
+}
+
+function contextAssetsMeaning(assets: readonly ContextAssetRecord[]): string {
+  const memory = assets.filter((entry) => entry.kind === 'memory').length
+  const agents = assets.filter((entry) => entry.kind === 'agent').length
+  const mcp = assets.filter((entry) => entry.kind === 'mcp').length
+  return [
+    memory > 0 ? `${memory} memory ${memory === 1 ? 'file' : 'files'}` : '',
+    agents > 0 ? `${agents} ${agents === 1 ? 'subagent' : 'subagents'}` : '',
+    mcp > 0 ? `${mcp} MCP ${mcp === 1 ? 'server' : 'servers'}` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function contextAssetsList(assets: readonly ContextAssetRecord[], skillTokens: number) {
+  const memoryTokens = assets.filter((entry) => entry.kind === 'memory').reduce((sum, entry) => sum + (entry.tokens ?? 0), 0)
+  const agentTokens = assets.filter((entry) => entry.kind === 'agent').reduce((sum, entry) => sum + (entry.tokens ?? 0), 0)
+  const extraTokens = memoryTokens + agentTokens
+  const totalTokens = skillTokens + extraTokens
+  const share = totalTokens > 0 ? percents([skillTokens, extraTokens]) : [0, 0]
+
+  return (
+    <Stack gap="sm">
+      {totalTokens > 0 && extraTokens > 0 ? (
+        <Grid columns={2} gap="sm">
+          {shareCircle('accent', percentText(share[0] ?? 0, skillTokens), 'Skills', `~${formatTokens(skillTokens)} tok`)}
+          {shareCircle('warning', percentText(share[1] ?? 0, extraTokens), 'Memory & Agents', `~${formatTokens(extraTokens)} tok`)}
+        </Grid>
+      ) : null}
+      <Text muted size="xs">
+        Read-only visibility. MCP entries read server names only; no env values or secrets are ever read.
+      </Text>
+      <Stack gap="xs">
+        {assets.map((entry) => (
+          <Row key={`${entry.kind}:${entry.location}:${entry.name}`} justify="between" align="center" gap="sm">
+            <Stack gap="none">
+              <Row align="center" gap="xs" wrap>
+                <Text size="sm" weight="medium">
+                  {entry.name}
+                </Text>
+                <Badge tone={entry.kind === 'memory' ? 'warning' : entry.kind === 'agent' ? 'accent' : 'neutral'}>
+                  {entry.kind === 'memory' ? 'Memory' : entry.kind === 'agent' ? 'Subagent' : 'MCP'}
+                </Badge>
+              </Row>
+              <Text muted size="xs">
+                {`${entry.source} · ${entry.location}`}
+              </Text>
+            </Stack>
+            <Text muted size="xs">
+              {entry.tokens !== null
+                ? `~${formatTokens(entry.tokens)} tok${entry.bytes !== null ? ` · ${formatBytes(entry.bytes)}` : ''}`
+                : 'tool schema'}
+            </Text>
+          </Row>
+        ))}
+      </Stack>
+    </Stack>
+  )
+}
+
+function agentTitle(count: number): string {
+  if (count === 0) return 'No agent is running'
+  return count === 1 ? '1 agent running' : `${count} agents running`
+}
+
+function checkoutLine(worktree: WorktreeSkills): string {
+  return [worktree.focused ? 'Current' : '', worktreeDescription(worktree)].filter(Boolean).join(' · ')
+}
+
+interface SessionLoad {
+  bytes: number
+  tokens: number
+  skills: number
+  totalSkills: number
+  highest: SkillRecord | null
+  usageTracked: boolean
+  recoverableTokens: number
+  unusedLoaded: SkillLoadChange[]
+  extraTokens: number
+  mcpCount: number
+}
+
+function sessionLoad(data: SkillsSnapshot): SessionLoad {
+  const focused = data.worktrees.find((worktree) => worktree.focused)
+  const seenAll = new Set<string>()
+  const seenLoaded = new Set<string>()
+  let bytes = 0
+  let tokens = 0
+  let skills = 0
+  let totalSkills = 0
+  let highest: SkillRecord | null = null
+  let recoverableTokens = 0
+  const unusedLoaded: SkillLoadChange[] = []
+  const tracked = Boolean(data.usageTracked)
+
+  const candidates: { scopeId: string; skill: SkillRecord }[] = [
+    ...(focused?.skills ?? []).map((skill) => ({ scopeId: focused?.id ?? HOME_KEY, skill })),
+    ...data.home.map((skill) => ({ scopeId: HOME_KEY, skill }))
+  ]
+
+  for (const { scopeId, skill } of candidates) {
+    if (!seenAll.has(skill.identity)) {
+      seenAll.add(skill.identity)
+      totalSkills += 1
+    }
+    if (!skill.loaded || seenLoaded.has(skill.identity)) continue
+    seenLoaded.add(skill.identity)
+    bytes += skill.bytes
+    const cost = contextCost(skill)
+    tokens += cost
+    skills += 1
+    if (cost > contextCost(highest)) highest = skill
+    if (tracked && (skillUsage(skill, data)?.calls ?? 0) === 0) {
+      recoverableTokens += cost
+      unusedLoaded.push({ scope: skill.scope, scopeId, location: skill.location, loaded: false })
+    }
+  }
+
+  const assets = data.contextAssets ?? []
+  const extraTokens = assets.reduce((sum, entry) => sum + (entry.tokens ?? 0), 0)
+  const mcpCount = assets.filter((entry) => entry.kind === 'mcp').length
+
+  return {
+    bytes,
+    tokens,
+    skills,
+    totalSkills,
+    highest,
+    usageTracked: tracked,
+    recoverableTokens,
+    unusedLoaded,
+    extraTokens,
+    mcpCount
+  }
+}
+
+function contextCost(skill: SkillRecord | null): number {
+  if (!skill || !skill.loaded || skill.manual) return 0
+  return skill.tokens
+}
+
+function tokenLabel(skill: SkillRecord): string {
+  if (skill.manual) return 'manual'
+  if (!skill.loaded) return '0 tokens'
+  return `~${formatTokens(skill.tokens)} tokens`
+}
+
+function tokenDetail(skill: SkillRecord): string {
+  const onCall = skill.contentTokens && skill.contentTokens > 0 ? ` ~${formatTokens(skill.contentTokens)} tokens when called.` : ''
+  if (skill.manual) return `Manual: the model does not load this skill on its own, so it adds no context tokens.${onCall}`
+  const estimate = `~${formatTokens(skill.tokens)} tokens`
+  if (!skill.loaded) return `${estimate} of the name and description when this skill is on. It adds none while off.${onCall}`
+  return `${estimate} of the name and description stay in every new session while this skill is on.${onCall}`
+}
+
+function skillUsage(skill: SkillRecord, data: SkillsSnapshot): SkillUsageSummary | null {
+  if (!data.usageTracked) return null
+  const key = skill.name.trim().toLowerCase()
+  return data.usage?.[key] ?? null
+}
+
+function skillUsageLabel(skill: SkillRecord, data: SkillsSnapshot): string {
+  if (!data.usageTracked) return ''
+  const entry = skillUsage(skill, data)
+  if (!entry || entry.calls === 0) return 'unused (30d)'
+  return `${entry.calls}× (30d)`
+}
+
+function formatTokens(tokens: number): string {
+  if (!Number.isFinite(tokens) || tokens <= 0) return '0'
+  return Math.round(tokens).toLocaleString('en-US')
 }
 
 function agentRow(agent: AgentRecord, agents: readonly AgentRecord[]) {
@@ -589,8 +1004,16 @@ function formatBytes(bytes: number): string {
   return `${text} ${units[unit]}`
 }
 
-function filterSnapshot(data: SkillsSnapshot, queryText: string, scopeValue: SkillScope, onlyUnloaded: boolean): SkillsSnapshot {
-  const scoped = onlyUnloaded ? keepUnloaded(applyScope(data, scopeValue)) : applyScope(data, scopeValue)
+function filterSnapshot(
+  data: SkillsSnapshot,
+  queryText: string,
+  scopeValue: SkillScope,
+  onlyUnloaded: boolean,
+  onlyUnused: boolean
+): SkillsSnapshot {
+  let scoped = applyScope(data, scopeValue)
+  if (onlyUnloaded) scoped = keepUnloaded(scoped)
+  if (onlyUnused) scoped = keepUnused(scoped, data)
   if (!queryText) return scoped
   return {
     ...scoped,
@@ -598,6 +1021,17 @@ function filterSnapshot(data: SkillsSnapshot, queryText: string, scopeValue: Ski
       .map((worktree) => filterWorktree(worktree, queryText))
       .filter((worktree): worktree is WorktreeSkills => worktree !== null),
     home: scoped.home.filter((skill) => skillMatches(skill, queryText))
+  }
+}
+
+function keepUnused(data: SkillsSnapshot, root: SkillsSnapshot): SkillsSnapshot {
+  const isUnused = (skill: SkillRecord) => (skillUsage(skill, root)?.calls ?? 0) === 0
+  return {
+    ...data,
+    worktrees: data.worktrees
+      .map((worktree) => ({ ...worktree, skills: worktree.skills.filter(isUnused) }))
+      .filter((worktree) => worktree.skills.length > 0),
+    home: data.home.filter(isUnused)
   }
 }
 
@@ -635,9 +1069,13 @@ function skillMatches(skill: SkillRecord, queryText: string): boolean {
 function worktreeDescription(worktree: WorktreeSkills): string {
   const loaded = countLoaded(worktree.skills)
   const parked = worktree.skills.length - loaded
-  const count = worktree.error ? 'Unreadable' : loaded === 0 ? 'No project skills' : skillCount(loaded, 'project skill', 'project skills')
+  const count = worktree.error
+    ? 'Unreadable'
+    : loaded === 0 && parked === 0
+      ? 'No project skills'
+      : [loaded > 0 ? skillCount(loaded, 'project skill', 'project skills') : '', parked > 0 ? `${parked} unloaded` : ''].filter(Boolean).join(' · ')
   const place = worktree.kind === 'folder' ? 'Folder' : (worktree.branch ?? 'no branch')
-  return [worktree.focused ? 'Active' : '', count, parked > 0 ? `${parked} unloaded` : '', place].filter(Boolean).join(' · ')
+  return [count, place].filter(Boolean).join(' · ')
 }
 
 function skillCount(count: number, one: string, many: string): string {

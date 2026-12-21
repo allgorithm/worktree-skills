@@ -55,6 +55,14 @@ Desktop.ini
 
 # --- Distribution archives ---
 *.zip
+*.tgz
+*.tar.gz
+
+# --- Local MCP & agent runtime configs (checkout root only) ---
+# Prevent accidentally committing local MCP endpoints, env secrets, or personal overrides.
+/.mcp.json
+/.claude/settings.local.json
+/.claude/agents/
 
 # --- Agent & IDE skills (checkout root only) ---
 # Matches the project paths defined in src/skills.ts.
