@@ -6,6 +6,12 @@ export interface SkillRecord {
   location: string
   /** False when the file is named `SKILL.md.unloaded`. Content stays in the folder. */
   loaded: boolean
+  /** Estimated tokens of the name and description while the skill is on. Manual skills are 0. */
+  tokens: number
+  /** Estimated tokens of the full SKILL.md content loaded when the skill is called. */
+  contentTokens?: number
+  /** True when `disable-model-invocation` is set, so the skill adds no context tokens. */
+  manual: boolean
   /** Size of skill files in the folder, excluding symlink targets. */
   bytes: number
   /** Canonical folder path. The same file in multiple checkouts shares this value. */
@@ -56,10 +62,32 @@ export interface WorktreeSkills {
   error?: string
 }
 
+export interface SkillUsageSummary {
+  calls: number
+  lastUsed: number | null
+}
+
+export interface ContextAssetRecord {
+  kind: 'memory' | 'mcp' | 'agent'
+  name: string
+  scope: 'worktree' | 'home'
+  source: string
+  location: string
+  /** Estimated always-loaded tokens, or null when unknown (such as MCP tool schemas). */
+  tokens: number | null
+  bytes: number | null
+}
+
 export interface SkillsSnapshot {
   worktrees: WorktreeSkills[]
   home: SkillRecord[]
   agents: AgentRecord[]
+  /** Read-only context files (CLAUDE.md/AGENTS.md/GEMINI.md), MCP servers, and subagents. */
+  contextAssets?: ContextAssetRecord[]
+  /** Skill usage counts (rolling 30 days) by lowercased skill name. */
+  usage?: Record<string, SkillUsageSummary>
+  /** True once usage history or live tool calls have been observed. */
+  usageTracked?: boolean
   truncated: boolean
   capped: boolean
   scannedAt: number
@@ -79,8 +107,12 @@ declare module 'orca' {
     'skills.snapshot': { output: SkillsSnapshot }
     /** Renames `SKILL.md`. Does not delete any file. */
     'skills.setLoaded': { input: SkillLoadChange; output: SkillsSnapshot }
+    /** Non-destructively unloads multiple skills at once. Nothing is deleted. */
+    'skills.setLoadedBatch': { input: { changes: SkillLoadChange[] }; output: SkillsSnapshot }
     /** Opens `SKILL.md` in the editor or, outside a checkout, in the system. */
     'skills.open': { input: SkillOpenRequest; output: { opened: true; external?: string } }
+    /** Opens the skill's folder in the system file manager. */
+    'skills.openFolder': { input: SkillOpenRequest; output: { opened: true } }
     /** Copies a home skill into the active worktree. The home copy stays. */
     'skills.copyToProject': { input: SkillCopyRequest; output: SkillsSnapshot }
     /** Copies the skill name to the system clipboard. */

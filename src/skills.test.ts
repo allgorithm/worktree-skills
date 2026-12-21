@@ -41,10 +41,27 @@ test('reads a folded skill description', () => {
   )
   assert.equal(parsed.name, 'demo')
   assert.equal(parsed.description, 'First line second line')
+  assert.equal(parsed.manual, false)
+  assert.equal(parsed.tokens, Math.ceil('demo: First line second line'.length / 4))
 })
 
 test('uses the directory name when frontmatter is missing', () => {
-  assert.deepEqual(parseSkillMarkdown('# Text only\n', 'folder'), { name: 'folder', description: '' })
+  assert.deepEqual(parseSkillMarkdown('# Text only\n', 'folder'), {
+    name: 'folder',
+    description: '',
+    manual: false,
+    tokens: Math.ceil('folder: '.length / 4),
+    contentTokens: Math.ceil('# Text only\n'.length / 4)
+  })
+})
+
+test('counts no context tokens when the model may not invoke the skill', () => {
+  const parsed = parseSkillMarkdown(
+    ['---', 'name: parked', 'description: A long description', 'disable-model-invocation: true', '---'].join('\n'),
+    'fallback'
+  )
+  assert.equal(parsed.manual, true)
+  assert.equal(parsed.tokens, 0)
 })
 
 test('lists a worktree skill and ignores SKILL.md outside skill folders', async () => {

@@ -23,6 +23,8 @@ const loaded: SkillsSnapshot = {
           source: 'Agent Skills',
           location: '.agents/skills/demo',
           loaded: true,
+          tokens: 7,
+          manual: false,
           bytes: 3072,
           identity: 'demo-id'
         }
@@ -37,6 +39,8 @@ const loaded: SkillsSnapshot = {
       source: 'Cursor',
       location: '~/.cursor/skills/everywhere-skill',
       loaded: true,
+      tokens: 11,
+      manual: false,
       bytes: 1024,
       identity: 'home-id'
     }
@@ -57,27 +61,34 @@ test('shows the worktree skill and filters the list', async () => {
   const host = mockHost({ requests: { 'skills.snapshot': () => loaded } })
   const view = await mount(panel, { host })
   const before = drawn(view)
-  assert.match(before, /In checkout/)
+  assert.match(before, /This worktree/)
+  assert.match(before, /4 KB/)
+  assert.match(before, /~18/)
+  assert.match(before, /context tokens/)
+  assert.match(before, /Highest: everywhere-skill/)
   assert.match(before, /Everywhere/)
-  assert.match(before, /Sources/)
-  assert.match(before, /100%/)
-  assert.match(before, /75%/)
+  assert.match(before, /loads them in every checkout/)
+  assert.match(before, /including ones outside the scope/)
+  assert.match(before, /This worktree \+ Everywhere/)
+  assert.match(before, /2 sources/)
   assert.match(before, /3 KB/)
-  assert.match(before, /Loaded agents/)
-  assert.match(before, /50 MB/)
+  assert.match(before, /~7 tokens/)
+  assert.match(before, /1 agent running/)
+  assert.equal(before.includes('50 MB'), false)
+  assert.equal(before.includes('everywhere-skill ·'), false)
   assert.match(before, /Workspace/)
   assert.match(before, /Unloaded only/)
-  assert.match(before, /By size/)
-  assert.match(before, /In every worktree/)
+  assert.equal(before.includes('By size'), false)
+  assert.match(before, /"label":"On"/)
   assert.match(before, /"open":false/)
   assert.equal(/"label":"Unload"/.test(before), false)
   assert.deepEqual(view.warnings, [])
 
-  await view.toggle({ type: 'Collapsible', text: /^Demo/ })
-  assert.match(drawn(view), /"icon":"pause"/)
-  assert.equal(drawn(view).includes('Reads the workspace'), false)
+  assert.equal(before.includes('Reads the workspace'), false)
   await view.toggle({ type: 'Collapsible', label: 'demo' })
   assert.match(drawn(view), /Reads the workspace/)
+  await view.toggle({ type: 'Collapsible', text: /1 agent running/ })
+  assert.match(drawn(view), /50 MB/)
 
   await view.type({ label: 'Search' }, 'nothing', { replace: true })
   const filtered = drawn(view)
@@ -120,12 +131,11 @@ test('unload asks to rename the skill file and keeps the row', async () => {
     }
   })
   const view = await mount(panel, { host })
-  await view.toggle({ type: 'Collapsible', text: /^Demo/ })
-  await view.press({ label: 'Unload' })
+  await view.toggle({ type: 'Switch', testId: 'skill:wt-demo:.agents/skills/demo' })
   assert.deepEqual(change, { scope: 'worktree', scopeId: 'wt-demo', location: '.agents/skills/demo', loaded: false })
   const after = drawn(view)
-  assert.match(after, /"icon":"play"/)
-  assert.match(after, /unloaded/)
+  assert.match(after, /"label":"Off"/)
+  assert.equal(/"icon":"play"/.test(after), false)
   assert.equal(/"label":"Unload"/.test(after), false)
   await view.unmount()
 })
@@ -180,9 +190,11 @@ test('shows only unloaded skills and opens the skill file', async () => {
   })
   await view.toggle({ label: 'Unloaded only' })
   const shown = drawn(view)
-  assert.match(shown, /"icon":"play"/)
+  assert.match(shown, /"label":"Off"/)
   assert.match(shown, /demo/)
-  await view.toggle({ type: 'Collapsible', label: 'demo · unloaded' })
+  assert.equal(shown.includes('skill:home:'), false)
+  assert.match(shown, /Highest: everywhere-skill/)
+  await view.toggle({ type: 'Collapsible', label: 'demo' })
   await view.press({ text: 'Open' })
   assert.deepEqual(opened, {
     scope: 'worktree',
@@ -205,7 +217,6 @@ test('counts one shared skill across checkouts', async () => {
   }
   const view = await mount(panel, { host: mockHost({ requests: { 'skills.snapshot': () => data } }) })
   await view.select({ label: 'Scope' }, 'all')
-  await view.toggle({ type: 'Collapsible', text: /^Demo/ })
   assert.match(drawn(view), /in 2 checkouts/)
   await view.unmount()
 })
@@ -223,8 +234,8 @@ test('copies the skill name', async () => {
       }
     })
   })
-  await view.toggle({ type: 'Collapsible', text: /^Demo/ })
-  await view.press({ label: 'Copy name' })
+  await view.toggle({ type: 'Collapsible', label: 'demo' })
+  await view.press({ text: 'Copy name' })
   assert.deepEqual(request, { name: 'demo' })
   assert.match(drawn(view), /"icon":"check"/)
   await view.unmount()
@@ -242,10 +253,11 @@ test('copies a home skill into the active worktree', async () => {
     }
   })
   const view = await mount(panel, { host })
-  await view.toggle({ type: 'Collapsible', text: /^In every worktree/ })
+  await view.toggle({ type: 'Collapsible', text: /^Everywhere/ })
+  await view.toggle({ type: 'Collapsible', label: 'everywhere-skill' })
   assert.match(drawn(view), /"icon":"download"/)
   assert.match(drawn(view), /Copies this skill into the active worktree/)
-  await view.press({ label: 'To project' })
+  await view.press({ text: 'To project' })
   assert.deepEqual(request, {
     location: '~/.cursor/skills/everywhere-skill',
     identity: 'home-id',
@@ -263,10 +275,138 @@ test('opens a home skill with the system when it is outside a checkout', async (
       }
     })
   })
-  await view.toggle({ type: 'Collapsible', text: /^In every worktree/ })
+  await view.toggle({ type: 'Collapsible', text: /^Everywhere/ })
   await view.toggle({ type: 'Collapsible', label: 'everywhere-skill' })
   await view.press({ text: 'Open' })
   assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'file:///Users/me/.cursor/skills/everywhere-skill/SKILL.md' }])
+  await view.unmount()
+})
+
+test('shows share circles in Sources and supports unused filter and open folder', async () => {
+  let folderOpened = false
+  const trackedSnapshot: SkillsSnapshot = {
+    ...loaded,
+    usageTracked: true,
+    usage: {
+      demo: { calls: 5, lastUsed: Date.UTC(2026, 10, 12) }
+    },
+    worktrees: [
+      {
+        ...loaded.worktrees[0]!,
+        skills: [
+          {
+            ...loaded.worktrees[0]!.skills[0]!,
+            contentTokens: 420
+          }
+        ]
+      }
+    ]
+  }
+  const view = await mount(panel, {
+    host: mockHost({
+      requests: {
+        'skills.snapshot': () => trackedSnapshot,
+        'skills.openFolder': () => {
+          folderOpened = true
+          return { opened: true }
+        }
+      }
+    })
+  })
+
+  const initial = drawn(view)
+  assert.match(initial, /5× \(30d\)/)
+  assert.match(initial, /Unused only/)
+  assert.match(initial, /Share of loaded context tokens and disk for This worktree \+ Everywhere/)
+  assert.match(initial, /100%/)
+  assert.match(initial, /61%/)
+  assert.match(initial, /39%/)
+
+  await view.toggle({ type: 'Collapsible', label: 'demo' })
+  const detailOpen = drawn(view)
+  assert.match(detailOpen, /~420 tokens when called/)
+  await view.press({ text: 'Open folder' })
+  assert.equal(folderOpened, true)
+
+  await view.toggle({ type: 'Switch', label: 'Unused only' })
+  const unusedView = drawn(view)
+  assert.equal(unusedView.includes('5× (30d)'), false)
+  assert.match(unusedView, /everywhere-skill/)
+  assert.match(unusedView, /unused \(30d\)/)
+
+  await view.unmount()
+})
+
+test('shows recoverable tokens circle, bulk unload unused, and Context & MCP section', async () => {
+  let batchChanges: unknown = null
+  const richSnapshot: SkillsSnapshot = {
+    ...loaded,
+    usageTracked: true,
+    usage: {
+      demo: { calls: 4, lastUsed: Date.UTC(2026, 10, 12) }
+    },
+    contextAssets: [
+      {
+        kind: 'memory',
+        name: 'CLAUDE.md',
+        scope: 'worktree',
+        source: 'Claude',
+        location: 'CLAUDE.md',
+        tokens: 350,
+        bytes: 1400
+      },
+      {
+        kind: 'mcp',
+        name: 'plane',
+        scope: 'home',
+        source: 'Claude',
+        location: '~/.claude.json',
+        tokens: null,
+        bytes: null
+      }
+    ]
+  }
+  const view = await mount(panel, {
+    host: mockHost({
+      requests: {
+        'skills.snapshot': () => richSnapshot,
+        'skills.setLoadedBatch': (input: unknown) => {
+          batchChanges = input
+          return {
+            ...richSnapshot,
+            home: richSnapshot.home.map((skill) => ({ ...skill, loaded: false }))
+          }
+        }
+      }
+    })
+  })
+
+  const before = drawn(view)
+  assert.match(before, /~11 tokens recoverable/)
+  assert.match(before, /1 unused active skill \(30d\)/)
+  assert.match(before, /Unload unused/)
+  assert.match(before, /Context & MCP/)
+  assert.match(before, /1 MCP/)
+
+  await view.toggle({ type: 'Collapsible', text: /^Context & MCP/ })
+  const contextOpen = drawn(view)
+  assert.match(contextOpen, /CLAUDE\.md/)
+  assert.match(contextOpen, /plane/)
+  assert.match(contextOpen, /Memory & Agents/)
+
+  await view.press({ text: 'Unload unused' })
+  assert.deepEqual(batchChanges, {
+    changes: [
+      {
+        scope: 'home',
+        scopeId: 'home',
+        location: '~/.cursor/skills/everywhere-skill',
+        loaded: false
+      }
+    ]
+  })
+  assert.equal(drawn(view).includes('tokens recoverable'), false)
+
   await view.unmount()
 })
 

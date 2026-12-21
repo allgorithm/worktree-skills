@@ -1,73 +1,127 @@
 # Worktree Skills
 
-Sidebar panel for the skills in a worktree. It shows what is loaded, how much disk space each source uses, and which agents are running.
+Enterprise skill and context manager for [Orca](https://orca.dev) worktrees. See what skills, memory files, subagents, and MCP servers load into every session, track real 30-day usage, and turn unused skills off safely without deleting a single file.
 
 ![Worktree Skills dashboard with metrics, the active worktree, and the SKILL.md to SKILL.md.unloaded toggle.](images/cover.jpg)
 
 ![Scattered skill folders with warnings on the left; an overview with share bars and a non-destructive toggle on the right.](images/vorher-nachher.jpg)
 
-Version 0.1.2. Requires Orca 1.4.248 or newer.
+**Version:** `0.2.0` (`v0.2.0`) · **Requires:** Orca `>= 1.4.248` · **License:** MIT
 
-Project skills live under the checkout (`.agents/skills`, `.cursor/skills`, `.claude/skills`, `.codex/skills`, `.gemini/skills`, `.qwen/skills`, and `skills`). Skills from the home directory, including `~/.qwen/skills`, appear under **In every worktree** because they apply in every checkout. Those home folders are gitignored at the checkout root, so a push of this plugin does not publish local skills. Test fixtures under `fixtures/` stay in git.
+---
 
-## Icons
+## Why Worktree Skills
 
-Each skill row uses icon buttons. Hover shows the action.
+Every active skill, memory file, and MCP server adds overhead to new agent sessions. Most tools either only inspect usage (forcing manual cleanup) or toggle files blindly without showing what is actually used.
 
-| Icon | Action |
+Worktree Skills combines **usage-aware analytics** with **non-destructive worktree management** in one sidebar panel:
+
+- **Circle KPI Dashboard:** Shows loaded context tokens per session (with 30-day usage efficiency `%`), active skills and disk usage (`%` loaded), and configured MCP count at a glance.
+- **Recoverable Context & One-Click Unload:** Highlights unused active skills over the last 30 days, calculates recoverable tokens (`%` + `~N tokens recoverable`), and lets you safely unload them in one click (`SKILL.md` → `SKILL.md.unloaded`).
+- **Real 30-Day Usage Tracking (v2):** Counts live calls via `agent.tool.after` and incrementally imports recent Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`) session logs by byte offset with Call-ID deduplication.
+- **Context & MCP Visibility (Read-Only):** Inspects `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/agents/*.md`, and configured MCP server names (`.mcp.json`, `~/.claude.json`, `~/.codex/config.toml`, `~/.gemini/settings.json`) with a Skills vs. Memory & Agents token circle breakdown.
+- **Sources Share-Circles:** Visualizes each skill source's percentage share of loaded context tokens (falling back to disk share when loaded tokens are zero).
+- **Non-Destructive Controls:** Per-skill **On/Off** switch, **Open** in Orca editor, **Open folder** in the system file manager, **Copy name**, and **To project** (promote a home skill into the active worktree).
+- **Scales Cleanly:** Persists panel filters and open sections (`persist: 'plugin'`) and paginates large lists (`80` rows per page) to stay well within Orca's render budget.
+
+---
+
+## Supported Skill Roots
+
+Project skills live inside the active checkout; user skills in the home directory appear under **Everywhere** because agents load them in every checkout.
+
+| Source | Home (`Everywhere`) | Project (`This checkout`) |
+| --- | --- | --- |
+| Agent Skills | `~/.agents/skills/…` | `.agents/skills/…` |
+| Cursor | `~/.cursor/skills/…` and `~/.cursor/skills-cursor/…` | `.cursor/skills/…` |
+| Claude | `~/.claude/skills/…` | `.claude/skills/…` |
+| Codex | `~/.codex/skills/…` | `.codex/skills/…` |
+| Gemini | `~/.gemini/skills/…` and `~/.gemini/config/skills/…` | `.gemini/skills/…` |
+| Qwen | `~/.qwen/skills/…` | `.qwen/skills/…` |
+| Project | — | `skills/…` |
+
+All project-root skill folders and local MCP/agent runtime configs (`/.mcp.json`, `/.claude/settings.local.json`, `/.claude/agents/`, `/**/SKILL.md.unloaded`) are gitignored at the repository root so local setups are never published by accident. Test fixtures under `fixtures/` remain versioned.
+
+---
+
+## Panel Architecture
+
+1. **Workspace Header:** Displays the active worktree name, branch/folder status badge, and a manual **Refresh** action.
+2. **Enterprise Circle Dashboard:**
+   - **Context Tokens Circle:** Always-loaded tokens (`~4` characters per token for `name: description`; `0` when `disable-model-invocation: true`) plus 30-day usage efficiency `%`.
+   - **Active Skills & Disk Circle:** Percentage of loaded skills (`active/total`) and total disk footprint.
+   - **Recoverable Context Banner:** Appears when tracked unused active skills exist, showing the exact recoverable token count and an **Unload unused** bulk action.
+   - **Highest & Extra Context Summary:** Names the most expensive active skill and summarizes memory/subagent tokens and configured MCP servers.
+3. **Sources Share-Circles Dashboard:** Placed directly below the workspace KPI card with an explicit scope badge (`This worktree + Everywhere`, `This project + Everywhere`, or `All checkouts + Everywhere`), displaying loaded token share, loaded disk bytes (matching the dashboard total), and `active/total` counts per source.
+4. **Filter Toolbar:** Search by name, description, location, or source; scope selector (**Workspace**, **Project**, **All**); **Unloaded only** and **Unused only** switches.
+5. **Non-Destructive Notice:** `Callout` confirming that **On** keeps `SKILL.md` available, **Off** renames it to `SKILL.md.unloaded`, nothing is deleted, and usage counts come from tool calls and recent session logs.
+6. **Skill Cards:** Ordered by loaded context cost. Each card keeps its **On/Off** switch aligned on the right and expands to show description, always-loaded + on-call (`~N tokens when called`) estimates, path, and actions (**Open**, **Open folder**, **Copy name**, and **To project** for home skills).
+7. **Collapsed Insights:** **All checkouts**, **Context & MCP** (with Skills vs. Memory & Agents Share-Circles), and **Running agents** (with resident memory when measurable).
+
+---
+
+## Copy Into the Project (`To project`)
+
+**To project** copies a home skill folder into the active worktree while leaving the home copy untouched.
+
+- The project copy is activated as `SKILL.md` even if the home copy was `SKILL.md.unloaded`.
+- Guardrails refuse paths outside the supported skill roots, symlink entries, folders exceeding `500` files or `64 MB`, and existing destination paths.
+- If a copy fails midway, only the newly created destination folder is rolled back.
+
+---
+
+## Privacy, Security & Capabilities
+
+Worktree Skills runs locally as an Orca `trusted-worker` plugin with **zero network requests** and **zero telemetry**:
+
+- **No secrets or prompts stored:** Usage tracking records only lowercased skill names, UTC day counters, short call IDs (`12` chars for deduplication), and file byte offsets in Orca's own plugin storage. Prompts, model answers, file contents, environment variables, and API tokens are never stored.
+- **MCP inspection is name-only:** Only server names (`mcpServers` keys or `[mcp_servers.<name>]` headers) are read from MCP config files.
+- **Validated paths only:** `skills.setLoaded`, `skills.setLoadedBatch`, `skills.open`, `skills.openFolder`, and `skills.copyToProject` validate every path against known scanned workspace and home roots.
+- **Safe clipboard handling:** `Copy name` caps input at `200` characters, times out after `3` seconds, and never leaks subprocess error text into the panel.
+
+### Declared Capabilities & Hooks
+
+| Grant | Purpose |
 | --- | --- |
-| Copy | Puts the skill name on the clipboard. The name is at most 200 characters. The clipboard write times out after 3 seconds and never shows the tool's own error text. |
-| Download | Shown under **In every worktree**. Copies that skill into the active worktree. |
-| Pause | Renames `SKILL.md` to `SKILL.md.unloaded`. Nothing is deleted. |
-| Play | Renames `SKILL.md.unloaded` back to `SKILL.md`. |
+| `workspace:read` | Lists worktrees and reads the focused workspace context. |
+| `agent:read` | Reads running agent status and terminal metadata. |
+| `workspace:write` | Opens skill files in Orca, renames `SKILL.md` ↔ `SKILL.md.unloaded`, and copies home skills into the active worktree. |
+| `storage:own` | Stores compact rolling 30-day skill usage counters and byte offsets in the plugin's own storage. |
+| `agent.tool.after` (hook) | Counts live `Skill` tool calls and `SKILL.md` reads with call-ID deduplication. |
 
-A newly started agent sees a skill only when the file is named `SKILL.md`.
+---
 
-## Copy into the project
+## Installation
 
-The download icon copies the skill folder into the active worktree and leaves the home copy in place.
+### Orca Community Catalog
 
-| Home | Project |
-| --- | --- |
-| `~/.agents/skills/…` | `.agents/skills/…` |
-| `~/.cursor/skills/…` | `.cursor/skills/…` |
-| `~/.cursor/skills-cursor/…` | `.cursor/skills/…` |
-| `~/.claude/skills/…` | `.claude/skills/…` |
-| `~/.codex/skills/…` | `.codex/skills/…` |
-| `~/.gemini/skills/…` and `~/.gemini/config/skills/…` | `.gemini/skills/…` |
-| `~/.qwen/skills/…` | `.qwen/skills/…` |
+The community catalog indexes the newest `vX.Y.Z` release tag (usually within an hour after pushing a release tag). In Orca, open **Settings → Plugins**, refresh catalogs, and install **Worktree Skills**.
 
-The project copy is loaded as `SKILL.md`, even when the home file was `SKILL.md.unloaded`. The copy refuses paths outside those skill roots, symlink entries, more than 500 files, more than 64 MB, and a destination that already exists. A failed copy removes only the folder it just created.
+Catalog status: [orca.dev/plugins/allgorithm/worktree-skills](https://orca.dev/plugins/allgorithm/worktree-skills)
 
-## Sources
+### Local / CLI Install
 
-Each source has its own colour on the share cards: Agent Skills and Gemini use the accent colour, Project is orange, Cursor is green, and Cursor bundled is red.
-
-## Capabilities
-
-- `workspace:read` lists worktrees.
-- `agent:read` reads agent status.
-- `workspace:write` opens a skill file in Orca, renames it, and copies a home skill into the active worktree.
-
-## Marketplace
-
-The community catalog lists the newest `vX.Y.Z` tag. After this release is pushed, the listing usually follows within an hour. In Orca, refresh catalogs under Settings → Plugins. Status: [orca.dev/plugins/allgorithm/worktree-skills](https://orca.dev/plugins/allgorithm/worktree-skills).
-
-## Another machine
-
-Orca 1.4.248 or newer must be installed and plugins must be enabled. Install from the community catalog, or from a checkout of tag `v0.1.2`:
+Requires Orca `1.4.248` or newer with plugins enabled. From a checkout of tag `v0.2.0`:
 
 ```sh
 orca plugin install . --json
 ```
 
-The first run prints the required capabilities and a fingerprint. Repeat the same command with `--approve` and that fingerprint. Then open the sidebar:
+The first command prints the capability summary and approval fingerprint. Re-run with `--approve <fingerprint>`, then open the sidebar panel:
 
 ```sh
 orca plugin open local.worktree-skills --panel worktree-skills
 ```
 
-## Development
+For local development from this checkout:
+
+```sh
+orca plugin dev load . --json
+```
+
+---
+
+## Development & Verification
 
 ```sh
 orca plugin validate .

@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "worktree-skills",
   "name": "Worktree Skills",
-  "version": "0.1.2",
-  "description": "Shows each worktree's skills, disk use, and running agents. Icons unload a skill, copy its name, or copy a home skill into the active worktree. Nothing is deleted.",
+  "version": "0.2.0",
+  "description": "Enterprise skill and context manager for Orca worktrees: circle KPI dashboard, 30-day usage tracking, recoverable tokens, non-destructive On/Off toggle, and read-only Context & MCP visibility.",
   "author": {
     "name": "Aleksey Krivonos",
     "url": "https://github.com/allgorithm"
@@ -42,6 +42,9 @@
       { "on": "workspace.removed" },
       { "on": "workspace.changed" },
       { "on": "agent.status.changed" }
+    ],
+    "hooks": [
+      { "event": "agent.tool.after" }
     ]
   },
   "capabilities": [
@@ -53,6 +56,9 @@
     },
     {
       "kind": "workspace:write"
+    },
+    {
+      "kind": "storage:own"
     }
   ]
 }

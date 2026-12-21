@@ -24,11 +24,28 @@ const PROJECT_ROOTS = [
 
 const SKIP = new Set(['node_modules', '.git', 'dist', 'out', 'coverage', 'vendor'])
 
-export function parseSkillMarkdown(text: string, fallbackName: string): { name: string; description: string } {
+/** About 4 characters per token, counting only the name and description a session keeps loaded. */
+export function contextTokens(name: string, description: string, manual: boolean): number {
+  if (manual) return 0
+  return Math.ceil(`${name}: ${description}`.length / 4)
+}
+
+export function parseSkillMarkdown(
+  text: string,
+  fallbackName: string
+): { name: string; description: string; manual: boolean; tokens: number; contentTokens: number } {
   const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? ''
   const name = clean(readScalar(frontmatter, 'name') || fallbackName, MAX_NAME) || fallbackName
   const description = clean(collapse(readField(frontmatter, 'description')), MAX_DESCRIPTION)
-  return { name, description }
+  const flag = readScalar(frontmatter, 'disable-model-invocation').toLowerCase()
+  const manual = flag === 'true' || flag === 'yes'
+  return {
+    name,
+    description,
+    manual,
+    tokens: contextTokens(name, description, manual),
+    contentTokens: Math.ceil(text.length / 4)
+  }
 }
 
 export function markFocused(
@@ -205,6 +222,9 @@ async function readSkill(
       source,
       location,
       loaded,
+      tokens: parsed.tokens,
+      contentTokens: parsed.contentTokens,
+      manual: parsed.manual,
       bytes: await directoryBytes(dir),
       identity
     }
@@ -219,25 +239,35 @@ export function skillOpenTarget(input: {
   homeDir: string
   change: SkillOpenRequest
 }): { editor: { workspaceId: string; path: string } } | { external: string } | null {
-  const file = resolveSkillFile(input)
-  if (!file) return null
+  const dir = resolveSkillDir(input)
+  if (!dir) return null
+  const fileName = input.change.loaded ? LOADED_FILE : UNLOADED_FILE
+  const file = path.join(dir, fileName)
   const editor = editorTarget(input.workspaces, file)
   return editor ? { editor } : { external: fileUrl(file) }
 }
 
-function resolveSkillFile(input: { workspaces: readonly WorkspaceRef[]; homeDir: string; change: SkillOpenRequest }): string | null {
-  const fileName = input.change.loaded ? LOADED_FILE : UNLOADED_FILE
+/** Validated skill directory path for opening in the system file manager. */
+export function skillFolderTarget(input: {
+  workspaces: readonly WorkspaceRef[]
+  homeDir: string
+  change: SkillOpenRequest
+}): string | null {
+  return resolveSkillDir(input)
+}
+
+function resolveSkillDir(input: { workspaces: readonly WorkspaceRef[]; homeDir: string; change: SkillOpenRequest }): string | null {
   if (input.change.scope === 'worktree') {
     const workspace = input.workspaces.find((entry) => entry.id === input.change.scopeId)
     const dir = workspace ? skillDirectory(workspace.path, input.change.location) : null
-    if (dir) return path.join(dir, fileName)
+    if (dir) return dir
   }
   const atHome = skillDirectory(input.homeDir, input.change.location)
-  if (atHome) return path.join(atHome, fileName)
+  if (atHome) return atHome
   const identity = path.resolve(input.change.identity)
-  if (identity.startsWith(path.resolve(input.homeDir) + path.sep)) return path.join(identity, fileName)
+  if (identity.startsWith(path.resolve(input.homeDir) + path.sep)) return identity
   for (const workspace of input.workspaces) {
-    if (containsPath(workspace.path, identity)) return path.join(identity, fileName)
+    if (containsPath(workspace.path, identity)) return identity
   }
   return null
 }

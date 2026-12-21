@@ -6,7 +6,7 @@ const fixture = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../f
 
 export default defineCheck({
   beispiel: {
-    capabilities: ['workspace:read', 'agent:read'],
+    capabilities: ['workspace:read', 'agent:read', 'storage:own'],
     results: {
       'workspace.list': {
         truncated: false,
