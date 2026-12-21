@@ -224,6 +224,29 @@ test('unload renames SKILL.md and keeps the bytes', async () => {
   }
 })
 
+test('unload replaces a stale SKILL.md.unloaded file while load refuses to overwrite SKILL.md', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'worktree-skills-stale-unloaded-'))
+  try {
+    const dir = path.join(root, '.cursor', 'skills-cursor', 'demo')
+    await mkdir(dir, { recursive: true })
+    const fresh = '---\nname: demo\ndescription: Updated.\n---\n# Fresh\n'
+    const stale = '---\nname: demo\ndescription: Stale.\n---\n# Old\n'
+    await writeFile(path.join(dir, 'SKILL.md'), fresh)
+    await writeFile(path.join(dir, 'SKILL.md.unloaded'), stale)
+    const change = { scope: 'home' as const, scopeId: 'home', location: '~/.cursor/skills-cursor/demo', loaded: false }
+
+    await assert.rejects(
+      setSkillLoaded({ workspaces: [], homeDir: root, change: { ...change, loaded: true } }),
+      /destination file already exists/
+    )
+    await setSkillLoaded({ workspaces: [], homeDir: root, change })
+    assert.equal(await readFile(path.join(dir, 'SKILL.md.unloaded'), 'utf8'), fresh)
+    await assert.rejects(readFile(path.join(dir, 'SKILL.md'), 'utf8'))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('rejects an empty skill name before touching the clipboard', async () => {
   await assert.rejects(copySkillName('   '), /no name/)
 })

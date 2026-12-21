@@ -305,11 +305,15 @@ export async function setSkillLoaded(input: {
   const toName = input.change.loaded ? LOADED_FILE : UNLOADED_FILE
   const from = path.join(dir, fromName)
   const to = path.join(dir, toName)
-  if ((await pathKind(to)) !== 'missing') {
-    throw new Error('The destination file already exists. Nothing was deleted.')
-  }
   if ((await pathKind(from)) === 'missing') {
     throw new Error('The skill file was not found. Nothing was deleted.')
+  }
+  if ((await pathKind(to)) !== 'missing') {
+    // Tools like Cursor recreate SKILL.md on update while an older SKILL.md.unloaded remains.
+    const toStat = !input.change.loaded ? await lstatSafe(to) : null
+    if (!toStat?.isFile() || toStat.isSymbolicLink()) {
+      throw new Error('The destination file already exists. Nothing was deleted.')
+    }
   }
   await rename(from, to)
 }
@@ -411,7 +415,7 @@ function underHomeSkillRoot(homeDir: string, skillDir: string): boolean {
   })
 }
 
-async function lstatSafe(target: string): Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean } | null> {
+async function lstatSafe(target: string): Promise<{ isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean } | null> {
   try {
     return await lstat(target)
   } catch {

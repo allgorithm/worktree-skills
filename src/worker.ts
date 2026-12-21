@@ -132,9 +132,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     enqueue(async () => {
       const listed = await orca.host.call('workspace.list')
       const home = homedir()
+      let succeeded = 0
+      let firstError: unknown = null
       for (const change of changes.slice(0, 100)) {
-        await setSkillLoaded({ workspaces: listed.workspaces, homeDir: home, change }).catch(() => undefined)
+        try {
+          await setSkillLoaded({ workspaces: listed.workspaces, homeDir: home, change })
+          succeeded += 1
+        } catch (error) {
+          firstError ??= error
+        }
       }
+      if (changes.length > 0 && succeeded === 0 && firstError) throw firstError
       return publish(orca, 'full')
     })
   )
