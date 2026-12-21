@@ -198,7 +198,7 @@ export default function Panel() {
   const view = data ? filterSnapshot(data, queryText, scopeValue, onlyUnloaded, onlyUnused) : null
   const counted = data ? filterSnapshot(data, '', scopeValue, onlyUnloaded, onlyUnused) : null
   const focused = data?.worktrees.find((worktree) => worktree.focused) ?? null
-  const sources = counted ? sourceTotals(counted) : []
+  const sources = counted ? sourceTotals(counted, !onlyUnloaded) : []
   const load = data ? sessionLoad(data) : null
   const revealed = queryText !== '' || onlyUnloaded || onlyUnused
   const current = focused && view ? view.worktrees.find((worktree) => worktree.id === focused.id) ?? null : null
@@ -229,6 +229,7 @@ export default function Panel() {
         </Row>
       </Box>
       {load ? dashboard(load, focused !== null) : null}
+      {sources.length > 0 ? sourcesDashboard(sources, scopeValue, onlyUnloaded) : null}
       <Box background="card" border radius="lg" padding="sm" gap="sm">
         <Input label="Search" type="search" placeholder="Name, description, or source" value={read(query)} onChange={(value) => set(query, value)} />
         <Row justify="between" align="center" gap="sm" wrap>
@@ -334,7 +335,6 @@ export default function Panel() {
       {data ? (
         <Stack gap="sm">
           {fold('all-checkouts', 'All checkouts', allCheckoutsMeaning(data.worktrees.length), open.includes('all-checkouts'), checkoutList(data.worktrees))}
-          {fold('sources', 'Sources', sourcesMeaning(sources.length), open.includes('sources'), sourceList(sources))}
           {(data.contextAssets?.length ?? 0) > 0
             ? fold(
                 'context-assets',
@@ -633,21 +633,24 @@ function homeDescription(skills: readonly SkillRecord[]): string {
 interface SourceTotal {
   source: string
   count: number
+  totalCount: number
   bytes: number
   tokens: number
 }
 
-function sourceTotals(data: SkillsSnapshot): SourceTotal[] {
+function sourceTotals(data: SkillsSnapshot, loadedOnly: boolean): SourceTotal[] {
   const seen = new Set<string>()
-  const counts = new Map<string, { count: number; bytes: number; tokens: number }>()
+  const counts = new Map<string, { count: number; totalCount: number; bytes: number; tokens: number }>()
   const consider = (skill: SkillRecord) => {
     if (seen.has(skill.identity)) return
     seen.add(skill.identity)
-    const current = counts.get(skill.source) ?? { count: 0, bytes: 0, tokens: 0 }
+    const current = counts.get(skill.source) ?? { count: 0, totalCount: 0, bytes: 0, tokens: 0 }
+    const include = loadedOnly ? skill.loaded : true
     counts.set(skill.source, {
-      count: current.count + 1,
-      bytes: current.bytes + skill.bytes,
-      tokens: current.tokens + contextCost(skill)
+      count: current.count + (include ? 1 : 0),
+      totalCount: current.totalCount + 1,
+      bytes: current.bytes + (include ? skill.bytes : 0),
+      tokens: current.tokens + (include ? contextCost(skill) : 0)
     })
   }
   for (const worktree of data.worktrees) {
@@ -655,7 +658,14 @@ function sourceTotals(data: SkillsSnapshot): SourceTotal[] {
   }
   for (const skill of data.home) consider(skill)
   return [...counts.entries()]
-    .map(([source, total]) => ({ source, count: total.count, bytes: total.bytes, tokens: total.tokens }))
+    .map(([source, total]) => ({
+      source,
+      count: total.count,
+      totalCount: total.totalCount,
+      bytes: total.bytes,
+      tokens: total.tokens
+    }))
+    .filter((entry) => entry.count > 0)
     .sort((a, b) => b.tokens - a.tokens || b.bytes - a.bytes || b.count - a.count || a.source.localeCompare(b.source, 'en'))
 }
 
@@ -694,18 +704,27 @@ function checkoutList(worktrees: readonly WorktreeSkills[]) {
 
 const SOURCE_TONES: readonly Tone[] = ['success', 'warning', 'accent', 'neutral']
 
-function sourceList(sources: readonly SourceTotal[]) {
-  if (sources.length === 0) return <Text muted size="sm">No skills in this scope.</Text>
+function scopeLabel(scopeValue: SkillScope): string {
+  if (scopeValue === 'project') return 'This project + Everywhere'
+  if (scopeValue === 'all') return 'All checkouts + Everywhere'
+  return 'This worktree + Everywhere'
+}
+
+function sourcesDashboard(sources: readonly SourceTotal[], scopeValue: SkillScope, onlyUnloaded: boolean) {
   const totalTokens = sources.reduce((sum, entry) => sum + entry.tokens, 0)
   const totalBytes = sources.reduce((sum, entry) => sum + entry.bytes, 0)
-  const byTokens = totalTokens > 0
+  const byTokens = !onlyUnloaded && totalTokens > 0
   const weights = sources.map((entry) => (byTokens ? entry.tokens : entry.bytes))
   const shares = percents(weights)
   return (
-    <Stack gap="sm">
-      <Text muted size="xs">
-        {byTokens ? 'Share of loaded context tokens in this scope.' : 'Share of disk space in this scope.'}
-      </Text>
+    <Box background="card" border radius="lg" padding="md" gap="sm">
+      <Row justify="between" align="center" gap="sm" wrap>
+        <Text weight="semibold">Sources</Text>
+        <Row gap="xs" align="center" wrap>
+          <Badge tone="neutral">{scopeLabel(scopeValue)}</Badge>
+          <Badge tone="accent">{sources.length === 1 ? '1 source' : `${sources.length} sources`}</Badge>
+        </Row>
+      </Row>
       <Grid columns={2} gap="sm">
         {shareCircle(
           'accent',
@@ -717,13 +736,19 @@ function sourceList(sources: readonly SourceTotal[]) {
           const share = shares[index] ?? 0
           const weight = byTokens ? entry.tokens : entry.bytes
           const tone = SOURCE_TONES[index % SOURCE_TONES.length] ?? 'neutral'
+          const countLabel = !onlyUnloaded && entry.totalCount > entry.count ? `${entry.count}/${entry.totalCount}` : String(entry.count)
           const detail = byTokens
-            ? `~${formatTokens(entry.tokens)} tok · ${formatBytes(entry.bytes)} · ${entry.count}`
-            : `${formatBytes(entry.bytes)} · ${entry.count}`
+            ? `~${formatTokens(entry.tokens)} tok · ${formatBytes(entry.bytes)} · ${countLabel}`
+            : `${formatBytes(entry.bytes)} · ${countLabel}`
           return shareCircle(tone, percentText(share, weight), entry.source, detail)
         })}
       </Grid>
-    </Stack>
+      <Text muted size="xs">
+        {byTokens
+          ? `Share of loaded context tokens and disk for ${scopeLabel(scopeValue)}.`
+          : `Share of disk space for ${onlyUnloaded ? 'unloaded' : 'loaded'} skills in ${scopeLabel(scopeValue)}.`}
+      </Text>
+    </Box>
   )
 }
 
@@ -783,11 +808,6 @@ function everywhereMeaning(skills: readonly SkillRecord[]): string {
 function allCheckoutsMeaning(count: number): string {
   const label = count === 1 ? '1 worktree' : `${count} worktrees`
   return `${label}. Every checkout Orca knows, including ones outside the scope above.`
-}
-
-function sourcesMeaning(count: number): string {
-  const label = count === 0 ? 'None' : count === 1 ? '1 source' : `${count} sources`
-  return `${label}. Where the skills in this scope live, and how much disk each place uses.`
 }
 
 function contextAssetsMeaning(assets: readonly ContextAssetRecord[]): string {

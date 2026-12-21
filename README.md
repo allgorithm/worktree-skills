@@ -52,10 +52,11 @@ All project-root skill folders and local MCP/agent runtime configs (`/.mcp.json`
    - **Active Skills & Disk Circle:** Percentage of loaded skills (`active/total`) and total disk footprint.
    - **Recoverable Context Banner:** Appears when tracked unused active skills exist, showing the exact recoverable token count and an **Unload unused** bulk action.
    - **Highest & Extra Context Summary:** Names the most expensive active skill and summarizes memory/subagent tokens and configured MCP servers.
-3. **Filter Toolbar:** Search by name, description, location, or source; scope selector (**Workspace**, **Project**, **All**); **Unloaded only** and **Unused only** switches.
-4. **Non-Destructive Notice:** `Callout` confirming that **On** keeps `SKILL.md` available, **Off** renames it to `SKILL.md.unloaded`, nothing is deleted, and usage counts come from tool calls and recent session logs.
-5. **Skill Cards:** Ordered by loaded context cost. Each card keeps its **On/Off** switch aligned on the right and expands to show description, always-loaded + on-call (`~N tokens when called`) estimates, path, and actions (**Open**, **Open folder**, **Copy name**, and **To project** for home skills).
-6. **Collapsed Insights:** **All checkouts**, **Sources** (with token Share-Circles), **Context & MCP** (with Skills vs. Memory & Agents Share-Circles), and **Running agents** (with resident memory when measurable).
+3. **Sources Share-Circles Dashboard:** Placed directly below the workspace KPI card with an explicit scope badge (`This worktree + Everywhere`, `This project + Everywhere`, or `All checkouts + Everywhere`), displaying loaded token share, loaded disk bytes (matching the dashboard total), and `active/total` counts per source.
+4. **Filter Toolbar:** Search by name, description, location, or source; scope selector (**Workspace**, **Project**, **All**); **Unloaded only** and **Unused only** switches.
+5. **Non-Destructive Notice:** `Callout` confirming that **On** keeps `SKILL.md` available, **Off** renames it to `SKILL.md.unloaded`, nothing is deleted, and usage counts come from tool calls and recent session logs.
+6. **Skill Cards:** Ordered by loaded context cost. Each card keeps its **On/Off** switch aligned on the right and expands to show description, always-loaded + on-call (`~N tokens when called`) estimates, path, and actions (**Open**, **Open folder**, **Copy name**, and **To project** for home skills).
+7. **Collapsed Insights:** **All checkouts**, **Context & MCP** (with Skills vs. Memory & Agents Share-Circles), and **Running agents** (with resident memory when measurable).
 
 ---
 
