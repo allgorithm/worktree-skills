@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "worktree-skills",
   "name": "Worktree Skills",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "See which skills load into this Orca worktree, which ones were used in the last 30 days, and turn unused skills off without deleting files. Also lists memory files, subagents, and MCP server names, with estimated context tokens.",
   "author": {
     "name": "Aleksey Krivonos",
@@ -12,23 +12,28 @@
   "license": "MIT",
   "cover": {
     "path": "images/cover.png",
-    "alt": "Worktree Skills panel showing loaded context tokens, unused skills, recoverable tokens, and Unload unused."
+    "alt": "Worktree Skills dashboard connected to Claude, Cursor, Gemini, Codex, and a Git worktree, with the SKILL.md toggle."
   },
   "screenshots": [
     {
       "path": "images/screenshot-overview.png",
-      "alt": "Worktree Skills dashboard with context tokens, 30-day usage, unused skills, sources, and the non-destructive toggle notice.",
-      "caption": "What this worktree loads"
+      "alt": "Real Skills panel in Orca with context tokens, unused skills, sources, and the non-destructive toggle notice.",
+      "caption": "Skills panel for the active worktree"
     },
     {
       "path": "images/screenshot-recoverable.png",
-      "alt": "Dashboard card with recoverable tokens, unused active skills, and the Unload unused button.",
-      "caption": "Find unused skills and recover tokens"
+      "alt": "Worktree dashboard with recoverable tokens, unused active skills, and the Unload unused button.",
+      "caption": "Unused skills and recoverable tokens"
     },
     {
       "path": "images/screenshot-sources.png",
       "alt": "Sources share cards, Unused only filter, and the notice that Off only renames SKILL.md.",
-      "caption": "Sources and the non-destructive On/Off toggle"
+      "caption": "Sources and the SKILL.md toggle"
+    },
+    {
+      "path": "images/screenshot-toggle.png",
+      "alt": "Split view of scattered skill folders on the left and one control panel with the SKILL.md toggle on the right.",
+      "caption": "Unload only renames SKILL.md"
     }
   ],
   "engines": {

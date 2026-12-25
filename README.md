@@ -2,11 +2,11 @@
 
 See which skills load into this [Orca](https://orca.dev) worktree, which ones were used in the last 30 days, and turn unused skills off without deleting files. Also lists memory files, subagents, and MCP server names, with estimated context tokens.
 
-![Worktree Skills panel showing loaded context tokens, unused skills, recoverable tokens, and Unload unused.](images/cover.png)
+![Worktree Skills dashboard connected to Claude, Cursor, Gemini, Codex, and a Git worktree, with the SKILL.md toggle.](images/cover.png)
 
-![Worktree Skills dashboard with context tokens, 30-day usage, unused skills, sources, and the non-destructive toggle notice.](images/screenshot-overview.png)
+![Real Skills panel in Orca with context tokens, unused skills, sources, and the non-destructive toggle notice.](images/screenshot-overview.png)
 
-**Version:** `0.2.1` (`v0.2.1`) · **Requires:** Orca `>= 1.4.248` · **License:** MIT
+**Version:** `0.2.2` (`v0.2.2`) · **Requires:** Orca `>= 1.4.248` · **License:** MIT
 
 ---
 
@@ -101,7 +101,7 @@ Catalog status: [orca.dev/plugins/allgorithm/worktree-skills](https://orca.dev/p
 
 ### Local / CLI Install
 
-Requires Orca `1.4.248` or newer with plugins enabled. From a checkout of tag `v0.2.1`:
+Requires Orca `1.4.248` or newer with plugins enabled. From a checkout of tag `v0.2.2`:
 
 ```sh
 orca plugin install . --json

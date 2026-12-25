@@ -2,6 +2,11 @@
 
 All notable changes to **Worktree Skills** are documented in this file.
 
+## [0.2.2] - 2026-12-25
+
+### Changed
+- Cover and screenshots use the Worktree Skills worktree-and-agent look again, plus the real Skills panel on a worktree background.
+
 ## [0.2.1] - 2026-12-25
 
 ### Changed
