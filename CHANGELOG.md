@@ -2,6 +2,12 @@
 
 All notable changes to **Worktree Skills** are documented in this file.
 
+## [0.2.1] - 2026-12-25
+
+### Changed
+- Catalog description now states the worktree job: see loaded skills, 30-day usage, and turn unused skills off without deleting files.
+- Cover and screenshots show the real Skills panel, with captions for overview, recoverable tokens, and sources.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

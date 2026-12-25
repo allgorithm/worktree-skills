@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "worktree-skills",
   "name": "Worktree Skills",
-  "version": "0.2.0",
-  "description": "Enterprise skill and context manager for Orca worktrees: circle KPI dashboard, 30-day usage tracking, recoverable tokens, non-destructive On/Off toggle, and read-only Context & MCP visibility.",
+  "version": "0.2.1",
+  "description": "See which skills load into this Orca worktree, which ones were used in the last 30 days, and turn unused skills off without deleting files. Also lists memory files, subagents, and MCP server names, with estimated context tokens.",
   "author": {
     "name": "Aleksey Krivonos",
     "url": "https://github.com/allgorithm"
@@ -11,14 +11,24 @@
   "repository": "https://github.com/allgorithm/worktree-skills",
   "license": "MIT",
   "cover": {
-    "path": "images/cover.jpg",
-    "alt": "Worktree Skills dashboard with metrics, the active worktree, and the SKILL.md to SKILL.md.unloaded toggle, connected to Claude, Cursor, Gemini, and Codex."
+    "path": "images/cover.png",
+    "alt": "Worktree Skills panel showing loaded context tokens, unused skills, recoverable tokens, and Unload unused."
   },
   "screenshots": [
     {
-      "path": "images/vorher-nachher.jpg",
-      "alt": "Scattered skill folders with warnings on the left; an overview with share bars, the active skill, and a toggle that deletes nothing on the right.",
-      "caption": "Unload only renames SKILL.md. Nothing is deleted."
+      "path": "images/screenshot-overview.png",
+      "alt": "Worktree Skills dashboard with context tokens, 30-day usage, unused skills, sources, and the non-destructive toggle notice.",
+      "caption": "What this worktree loads"
+    },
+    {
+      "path": "images/screenshot-recoverable.png",
+      "alt": "Dashboard card with recoverable tokens, unused active skills, and the Unload unused button.",
+      "caption": "Find unused skills and recover tokens"
+    },
+    {
+      "path": "images/screenshot-sources.png",
+      "alt": "Sources share cards, Unused only filter, and the notice that Off only renames SKILL.md.",
+      "caption": "Sources and the non-destructive On/Off toggle"
     }
   ],
   "engines": {

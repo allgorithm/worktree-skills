@@ -1,18 +1,18 @@
 # Worktree Skills
 
-Enterprise skill and context manager for [Orca](https://orca.dev) worktrees. See what skills, memory files, subagents, and MCP servers load into every session, track real 30-day usage, and turn unused skills off safely without deleting a single file.
+See which skills load into this [Orca](https://orca.dev) worktree, which ones were used in the last 30 days, and turn unused skills off without deleting files. Also lists memory files, subagents, and MCP server names, with estimated context tokens.
 
-![Worktree Skills dashboard with metrics, the active worktree, and the SKILL.md to SKILL.md.unloaded toggle.](images/cover.jpg)
+![Worktree Skills panel showing loaded context tokens, unused skills, recoverable tokens, and Unload unused.](images/cover.png)
 
-![Scattered skill folders with warnings on the left; an overview with share bars and a non-destructive toggle on the right.](images/vorher-nachher.jpg)
+![Worktree Skills dashboard with context tokens, 30-day usage, unused skills, sources, and the non-destructive toggle notice.](images/screenshot-overview.png)
 
-**Version:** `0.2.0` (`v0.2.0`) · **Requires:** Orca `>= 1.4.248` · **License:** MIT
+**Version:** `0.2.1` (`v0.2.1`) · **Requires:** Orca `>= 1.4.248` · **License:** MIT
 
 ---
 
 ## Why Worktree Skills
 
-Every active skill, memory file, and MCP server adds overhead to new agent sessions. Most tools either only inspect usage (forcing manual cleanup) or toggle files blindly without showing what is actually used.
+Every active skill, memory file, and MCP server adds overhead to new agent sessions. Worktree Skills shows what this checkout actually loads, which skills were used in the last 30 days, and lets you park unused skills without deleting a file.
 
 Worktree Skills combines **usage-aware analytics** with **non-destructive worktree management** in one sidebar panel:
 
@@ -101,7 +101,7 @@ Catalog status: [orca.dev/plugins/allgorithm/worktree-skills](https://orca.dev/p
 
 ### Local / CLI Install
 
-Requires Orca `1.4.248` or newer with plugins enabled. From a checkout of tag `v0.2.0`:
+Requires Orca `1.4.248` or newer with plugins enabled. From a checkout of tag `v0.2.1`:
 
 ```sh
 orca plugin install . --json
